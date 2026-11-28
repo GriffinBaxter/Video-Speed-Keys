@@ -97,9 +97,51 @@
             stickyMs: 2000
         },
         {
+            id: "hulu",
+            label: "Hulu",
+            hosts: ["hulu.com"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 1500
+        },
+        {
+            id: "disneyplus",
+            label: "Disney+",
+            hosts: ["disneyplus.com"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 1500
+        },
+        {
+            id: "max",
+            label: "Max",
+            hosts: ["max.com"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 1500
+        },
+        {
+            id: "crunchyroll",
+            label: "Crunchyroll",
+            hosts: ["crunchyroll.com"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 1500
+        },
+        {
             id: "facebook",
             label: "Facebook",
             hosts: ["facebook.com", "fb.watch"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 750
+        },
+        {
+            id: "reddit",
+            label: "Reddit",
+            hosts: ["reddit.com", "redd.it"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 750
+        },
+        {
+            id: "bilibili",
+            label: "Bilibili",
+            hosts: ["bilibili.com", "b23.tv"],
             shortcuts: COMMON_PLAYER_SHORTCUTS,
             stickyMs: 750
         }

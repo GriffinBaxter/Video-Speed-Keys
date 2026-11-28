@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "Video Speed Keys",
-    "version": "2.2.0",
+    "version": "2.0.0",
     "description": "Change video playback speed with rebindable keyboard shortcuts on YouTube, Floatplane, and other popular video sites.",
     "minimum_chrome_version": "111",
     "icons": {
@@ -48,8 +48,16 @@
                 "*://*.amazon.es/gp/video*",
                 "*://*.amazon.co.jp/gp/video*",
                 "*://*.amazon.in/gp/video*",
+                "*://*.hulu.com/*",
+                "*://*.disneyplus.com/*",
+                "*://*.max.com/*",
+                "*://*.crunchyroll.com/*",
                 "*://*.facebook.com/*",
-                "*://*.fb.watch/*"
+                "*://*.fb.watch/*",
+                "*://*.reddit.com/*",
+                "*://*.redd.it/*",
+                "*://*.bilibili.com/*",
+                "*://*.b23.tv/*"
             ],
             "js": ["src/shared/sites.js", "src/page-bridge.js"],
             "run_at": "document_start",
@@ -75,8 +83,16 @@
                 "*://*.amazon.es/gp/video*",
                 "*://*.amazon.co.jp/gp/video*",
                 "*://*.amazon.in/gp/video*",
+                "*://*.hulu.com/*",
+                "*://*.disneyplus.com/*",
+                "*://*.max.com/*",
+                "*://*.crunchyroll.com/*",
                 "*://*.facebook.com/*",
-                "*://*.fb.watch/*"
+                "*://*.fb.watch/*",
+                "*://*.reddit.com/*",
+                "*://*.redd.it/*",
+                "*://*.bilibili.com/*",
+                "*://*.b23.tv/*"
             ],
             "js": ["src/shared/sites.js", "src/shared/settings.js", "src/content.js"],
             "run_at": "document_start"
