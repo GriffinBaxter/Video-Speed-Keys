@@ -5,17 +5,25 @@
     const RATE_EPSILON = 0.001;
     const LIVE_EDGE_SECONDS = 10;
     const APPLIED_TTL_MS = 1500;
+    const STICKY_MAX_ATTEMPTS = 8;
     const MANAGER_PROP_NAMES = ["playerManager", "player", "videoPlayer", "playerController"];
 
-    const host = location.hostname;
-    const isYouTube = host === "youtube.com" || host.endsWith(".youtube.com");
-    const isFloatplane = host === "floatplane.com" || host.endsWith(".floatplane.com");
+    const registry = globalThis.__vskSiteRegistry;
+    const site = registry && typeof registry.siteForHostname === "function"
+        ? registry.siteForHostname(location.hostname)
+        : null;
+    const siteId = site ? site.id : "";
+    const isYouTube = siteId === "youtube";
+    const isFloatplane = siteId === "floatplane";
+    const stickyMs = site && Number.isFinite(site.stickyMs) && site.stickyMs > 0 ? site.stickyMs : 0;
 
     let desiredRate = null;
     let skippedForLive = false;
     let pendingApplied = null;
     let watchedPlayer = null;
-    let floatplaneWarned = false;
+    let managerWarned = false;
+    let stickyUntil = 0;
+    let stickyAttempts = 0;
 
     function root() {
         return document.documentElement;
@@ -28,6 +36,29 @@
         }
     }
 
+    function scoreVideo(video) {
+        if (!video || !video.isConnected) {
+            return Number.NEGATIVE_INFINITY;
+        }
+        const rect = video.getBoundingClientRect();
+        const area = rect.width > 0 && rect.height > 0 ? rect.width * rect.height : 0;
+        let score = Math.log10(area + 1);
+        if (!video.paused && !video.ended) {
+            score += 4;
+        }
+        if (!video.muted) {
+            score += 1;
+        }
+        if (video.readyState >= 2) {
+            score += 0.5;
+        }
+        const fullscreen = document.fullscreenElement;
+        if (fullscreen && (fullscreen === video || fullscreen.contains(video) || video.contains(fullscreen))) {
+            score += 10;
+        }
+        return score;
+    }
+
     function getVideo() {
         if (isYouTube) {
             const main = document.querySelector("video.html5-main-video");
@@ -35,7 +66,25 @@
                 return main;
             }
         }
-        return document.querySelector("video");
+
+        const videos = document.querySelectorAll("video");
+        if (videos.length === 0) {
+            return null;
+        }
+        if (videos.length === 1) {
+            return videos[0];
+        }
+
+        let best = null;
+        let bestScore = Number.NEGATIVE_INFINITY;
+        for (const video of videos) {
+            const score = scoreVideo(video);
+            if (score > bestScore) {
+                best = video;
+                bestScore = score;
+            }
+        }
+        return best;
     }
 
     function isLiveAtEdge(video) {
@@ -131,8 +180,7 @@
         return null;
     }
 
-    function getFloatplaneManager() {
-        const video = getVideo();
+    function getFloatplaneManager(video) {
         if (!video) {
             return null;
         }
@@ -166,8 +214,7 @@
         }
     }
 
-    function applyYouTube(rate) {
-        const video = getVideo();
+    function applyYouTube(video, rate) {
         const player = getYouTubePlayer();
         if (player) {
             try {
@@ -179,19 +226,33 @@
         setVideoRate(video, rate);
     }
 
-    function applyFloatplane(rate) {
-        const manager = getFloatplaneManager();
+    function applyFloatplane(video, rate) {
+        const manager = getFloatplaneManager(video);
         if (manager) {
             try {
                 applyManager(manager, rate);
             } catch (error) {
-                if (!floatplaneWarned) {
+                if (!managerWarned) {
                     console.warn("Video Speed Keys: Floatplane's player API rejected the speed, using the video element instead.", error);
-                    floatplaneWarned = true;
+                    managerWarned = true;
                 }
             }
         }
-        setVideoRate(getVideo(), rate);
+        setVideoRate(video, rate);
+    }
+
+    function applyGeneric(video, rate) {
+        setVideoRate(video, rate);
+    }
+
+    function startStickyWindow() {
+        if (stickyMs <= 0) {
+            stickyUntil = 0;
+            stickyAttempts = 0;
+            return;
+        }
+        stickyUntil = Date.now() + stickyMs;
+        stickyAttempts = 0;
     }
 
     function applyRate(rate) {
@@ -204,17 +265,17 @@
         }
         skippedForLive = false;
         if (isYouTube) {
-            applyYouTube(rate);
+            applyYouTube(video, rate);
         } else if (isFloatplane) {
-            applyFloatplane(rate);
+            applyFloatplane(video, rate);
         } else {
-            setVideoRate(video, rate);
+            applyGeneric(video, rate);
         }
+        startStickyWindow();
         updateState();
     }
 
-    function readRate() {
-        const video = getVideo();
+    function readRate(video) {
         if (video && Number.isFinite(video.playbackRate)) {
             return video.playbackRate;
         }
@@ -223,7 +284,7 @@
 
     function updateState() {
         const video = getVideo();
-        const rate = video ? readRate() : null;
+        const rate = video ? readRate(video) : null;
         writeDataset("vskAvailable", video ? "1" : "0");
         writeDataset("vskLive", isLiveAtEdge(video) ? "1" : "0");
         writeDataset("vskAd", isAdShowing() ? "1" : "0");
@@ -324,6 +385,22 @@
             return;
         }
         if (isAdShowing() || isLiveAtEdge(video)) {
+            updateState();
+            return;
+        }
+
+        if (
+            stickyMs > 0 &&
+            desiredRate !== null &&
+            Date.now() < stickyUntil &&
+            stickyAttempts < STICKY_MAX_ATTEMPTS &&
+            Math.abs(rate - desiredRate) > RATE_EPSILON
+        ) {
+            // Some players reset the rate right after it is set. Reapply briefly
+            // before accepting the site's value as a deliberate change.
+            stickyAttempts++;
+            markApplied(desiredRate);
+            setVideoRate(video, desiredRate);
             updateState();
             return;
         }

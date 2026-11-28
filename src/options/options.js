@@ -84,8 +84,26 @@
         }
     }
 
+    function joinList(items) {
+        if (items.length <= 1) {
+            return items.join("");
+        }
+        return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+    }
+
     function describeConflicts(conflicts) {
-        return conflicts.map((conflict) => `${conflict.site}'s ${conflict.description}`).join(", ");
+        const groups = new Map();
+        for (const conflict of conflicts) {
+            const sites = groups.get(conflict.description);
+            if (sites) {
+                sites.push(conflict.site);
+            } else {
+                groups.set(conflict.description, [conflict.site]);
+            }
+        }
+        return [...groups.entries()]
+            .map(([description, sites]) => `${description} on ${joinList(sites)}`)
+            .join(", ");
     }
 
     function buildChip(actionId, binding, index) {

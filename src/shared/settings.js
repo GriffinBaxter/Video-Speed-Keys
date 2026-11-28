@@ -48,34 +48,12 @@
         }
     };
 
-    const YOUTUBE_SHORTCUTS = [
-        { key: "k", description: "play or pause" },
-        { key: "j", description: "back 10 seconds" },
-        { key: "l", description: "forward 10 seconds" },
-        { key: "ArrowLeft", description: "back 5 seconds" },
-        { key: "ArrowRight", description: "forward 5 seconds" },
-        { key: "ArrowUp", description: "volume up" },
-        { key: "ArrowDown", description: "volume down" },
-        { key: "Space", description: "play or pause" },
-        { key: "Home", description: "jump to the start" },
-        { key: "End", description: "jump to the end" },
-        { key: "f", description: "full screen" },
-        { key: "t", description: "theatre mode" },
-        { key: "i", description: "miniplayer" },
-        { key: "m", description: "mute" },
-        { key: "c", description: "captions" },
-        { key: "<", description: "slower playback" },
-        { key: ">", description: "faster playback" }
-    ];
-
-    for (let percent = 0; percent <= 90; percent += 10) {
-        YOUTUBE_SHORTCUTS.push({ key: String(percent / 10), description: `jump to ${percent}%` });
-    }
-
-    const SITE_SHORTCUTS = [
-        { label: "YouTube", shortcuts: YOUTUBE_SHORTCUTS },
-        { label: "Floatplane", shortcuts: [] }
-    ];
+    const siteRegistry = globalThis.__vskSiteRegistry;
+    const SITE_SHORTCUTS = (siteRegistry && Array.isArray(siteRegistry.SITES) ? siteRegistry.SITES : [])
+        .map((site) => ({
+            label: site.label,
+            shortcuts: Array.isArray(site.shortcuts) ? site.shortcuts : []
+        }));
 
     const KEY_LABELS = {
         "Space": "Space",
@@ -244,8 +222,17 @@
         if (typeof hostname !== "string") {
             return "default";
         }
-        const host = hostname.trim().toLowerCase().replace(/^www\./, "");
-        return host || "default";
+        const host = hostname.trim().toLowerCase();
+        if (!host) {
+            return "default";
+        }
+        if (siteRegistry && typeof siteRegistry.siteForHostname === "function") {
+            const site = siteRegistry.siteForHostname(host);
+            if (site && Array.isArray(site.hosts) && site.hosts.length > 0) {
+                return site.hosts[0];
+            }
+        }
+        return host.replace(/^www\./, "") || "default";
     }
 
     function clampSpeed(value, settings) {

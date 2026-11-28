@@ -1,8 +1,8 @@
 {
     "manifest_version": 3,
     "name": "Video Speed Keys",
-    "version": "2.1.0",
-    "description": "Change video playback speed with rebindable keyboard shortcuts on YouTube and Floatplane.",
+    "version": "2.2.0",
+    "description": "Change video playback speed with rebindable keyboard shortcuts on YouTube, Floatplane, and other popular video sites.",
     "minimum_chrome_version": "111",
     "icons": {
         "16": "icons/icon16.png",
@@ -29,14 +29,56 @@
     "permissions": ["storage"],
     "content_scripts": [
         {
-            "matches": ["*://*.youtube.com/*", "*://*.floatplane.com/*"],
-            "js": ["src/page-bridge.js"],
+            "matches": [
+                "*://*.youtube.com/*",
+                "*://*.floatplane.com/*",
+                "*://*.vimeo.com/*",
+                "*://*.twitch.tv/*",
+                "*://*.dailymotion.com/*",
+                "*://*.dai.ly/*",
+                "*://*.netflix.com/*",
+                "*://*.primevideo.com/*",
+                "*://*.amazon.com/gp/video*",
+                "*://*.amazon.co.uk/gp/video*",
+                "*://*.amazon.com.au/gp/video*",
+                "*://*.amazon.ca/gp/video*",
+                "*://*.amazon.de/gp/video*",
+                "*://*.amazon.fr/gp/video*",
+                "*://*.amazon.it/gp/video*",
+                "*://*.amazon.es/gp/video*",
+                "*://*.amazon.co.jp/gp/video*",
+                "*://*.amazon.in/gp/video*",
+                "*://*.facebook.com/*",
+                "*://*.fb.watch/*"
+            ],
+            "js": ["src/shared/sites.js", "src/page-bridge.js"],
             "run_at": "document_start",
             "world": "MAIN"
         },
         {
-            "matches": ["*://*.youtube.com/*", "*://*.floatplane.com/*"],
-            "js": ["src/shared/settings.js", "src/content.js"],
+            "matches": [
+                "*://*.youtube.com/*",
+                "*://*.floatplane.com/*",
+                "*://*.vimeo.com/*",
+                "*://*.twitch.tv/*",
+                "*://*.dailymotion.com/*",
+                "*://*.dai.ly/*",
+                "*://*.netflix.com/*",
+                "*://*.primevideo.com/*",
+                "*://*.amazon.com/gp/video*",
+                "*://*.amazon.co.uk/gp/video*",
+                "*://*.amazon.com.au/gp/video*",
+                "*://*.amazon.ca/gp/video*",
+                "*://*.amazon.de/gp/video*",
+                "*://*.amazon.fr/gp/video*",
+                "*://*.amazon.it/gp/video*",
+                "*://*.amazon.es/gp/video*",
+                "*://*.amazon.co.jp/gp/video*",
+                "*://*.amazon.in/gp/video*",
+                "*://*.facebook.com/*",
+                "*://*.fb.watch/*"
+            ],
+            "js": ["src/shared/sites.js", "src/shared/settings.js", "src/content.js"],
             "run_at": "document_start"
         }
     ]

@@ -1,6 +1,6 @@
 # Video Speed Keys
 
-A Chrome extension for changing video playback speed with keyboard shortcuts on YouTube and Floatplane. It remembers a speed for each site and shows a small overlay whenever the speed changes.
+A Chrome extension for changing video playback speed with keyboard shortcuts on YouTube, Floatplane, Vimeo, Twitch, Dailymotion, Netflix, Prime Video, and Facebook. It remembers a speed for each site and shows a small overlay whenever the speed changes.
 
 ## Features
 
@@ -15,6 +15,12 @@ A Chrome extension for changing video playback speed with keyboard shortcuts on 
 
 - YouTube
 - Floatplane
+- Vimeo
+- Twitch
+- Dailymotion
+- Netflix
+- Prime Video
+- Facebook
 
 ## Installation
 
@@ -23,7 +29,7 @@ A Chrome extension for changing video playback speed with keyboard shortcuts on 
 3. Choose **Load unpacked** and select this folder.
 4. Click the extension icon to configure it.
 
-Reload any YouTube or Floatplane tabs that were open before installing.
+Reload any open tabs on supported sites that were open before installing.
 
 ## Default shortcuts
 
@@ -44,4 +50,4 @@ Shortcuts can also use Ctrl, Alt, Shift, and Command. Escape cancels capture and
 - **Reset shortcuts** restores the default keys.
 - **Restore defaults** restores everything.
 
-Each site keeps its own speed, so changing the speed on YouTube does not change Floatplane. Live streams that are playing at the live point are left alone, and shortcuts work again once you seek back into the stream.
+Each site keeps its own speed, so changing the speed on YouTube does not change Vimeo. Live streams that are playing at the live point are left alone, and shortcuts work again once you seek back into the stream. Netflix and Prime Video sometimes reset the speed themselves, so the extension briefly reapplies it after a change.
