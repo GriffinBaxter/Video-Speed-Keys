@@ -125,6 +125,41 @@
             stickyMs: 1500
         },
         {
+            id: "appletv",
+            label: "Apple TV+",
+            hosts: ["tv.apple.com"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 1500
+        },
+        {
+            id: "peacock",
+            label: "Peacock",
+            hosts: ["peacocktv.com"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 1500
+        },
+        {
+            id: "paramountplus",
+            label: "Paramount+",
+            hosts: ["paramountplus.com"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 1500
+        },
+        {
+            id: "tubi",
+            label: "Tubi",
+            hosts: ["tubitv.com"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 750
+        },
+        {
+            id: "plex",
+            label: "Plex",
+            hosts: ["plex.tv"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 750
+        },
+        {
             id: "facebook",
             label: "Facebook",
             hosts: ["facebook.com", "fb.watch"],
@@ -135,6 +170,13 @@
             id: "reddit",
             label: "Reddit",
             hosts: ["reddit.com", "redd.it"],
+            shortcuts: COMMON_PLAYER_SHORTCUTS,
+            stickyMs: 750
+        },
+        {
+            id: "twitter",
+            label: "Twitter",
+            hosts: ["twitter.com", "x.com"],
             shortcuts: COMMON_PLAYER_SHORTCUTS,
             stickyMs: 750
         },

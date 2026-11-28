@@ -24,8 +24,14 @@ A Chrome extension for changing video playback speed with keyboard shortcuts on 
 - Disney+
 - Max
 - Crunchyroll
+- Apple TV+
+- Peacock
+- Paramount+
+- Tubi
+- Plex
 - Facebook
 - Reddit
+- Twitter
 - Bilibili
 
 ## Installation
