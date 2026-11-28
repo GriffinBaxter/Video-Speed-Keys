@@ -13,26 +13,70 @@ A Chrome extension for changing video playback speed with keyboard shortcuts on 
 
 ## Supported sites
 
-- YouTube
-- Floatplane
-- Vimeo
-- Twitch
-- Dailymotion
-- Netflix
-- Prime Video
-- Hulu
-- Disney+
-- Max
-- Crunchyroll
+<details>
+<summary>Show all supported sites</summary>
+
+- 7plus
+- 9Now
+- 10 Play
+- ABC iview
+- Abema
 - Apple TV+
-- Peacock
-- Paramount+
-- Tubi
-- Plex
-- Facebook
-- Reddit
-- Twitter
+- BBC iPlayer
 - Bilibili
+- Binge
+- CBC Gem
+- Channel 4
+- Coursera
+- Crave
+- Crunchyroll
+- Dailymotion
+- Disney+
+- Dropout
+- edX
+- Facebook
+- Floatplane
+- HiDive
+- Hotstar
+- Hulu
+- Internet Archive
+- iQIYI
+- ITVX
+- LinkedIn Learning
+- Loom
+- Max
+- MUBI
+- My5
+- Nebula
+- Neon
+- Netflix
+- NOW
+- Odysee
+- Paramount+
+- Peacock
+- Plex
+- Pluto TV
+- Prime Video
+- Reddit
+- Roku Channel
+- Rumble
+- SBS On Demand
+- Shudder
+- Skillshare
+- SonyLIV
+- Stan
+- ThreeNow
+- Tubi
+- TVNZ+
+- Twitch
+- Twitter
+- Udemy
+- Vimeo
+- Viu
+- YouTube
+- ZEE5
+
+</details>
 
 ## Installation
 
