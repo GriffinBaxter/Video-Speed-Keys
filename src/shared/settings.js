@@ -1,27 +1,28 @@
 (() => {
     const VSK = (globalThis.VSK ||= {});
 
+    const STEP = 0.25;
+
     const LIMITS = {
         speedMin: 0.1,
         speedMax: 16,
-        incrementMin: 0.05,
-        incrementMax: 8,
         overlayMinMs: 200,
         overlayMaxMs: 10000
     };
 
     VSK.LIMITS = LIMITS;
+    VSK.STEP = STEP;
 
     VSK.ACTION_DEFINITIONS = [
         {
             id: "speedUp",
             label: "Speed up",
-            description: "Increase the playback speed by one step."
+            description: `Increase the playback speed by ${STEP}x.`
         },
         {
             id: "speedDown",
             label: "Speed down",
-            description: "Decrease the playback speed by one step."
+            description: `Decrease the playback speed by ${STEP}x.`
         },
         {
             id: "reset",
@@ -38,7 +39,6 @@
     VSK.DEFAULT_SETTINGS = {
         minSpeed: 0.25,
         maxSpeed: 2,
-        increment: 0.25,
         overlayDurationMs: 1000,
         bindings: {
             speedUp: [{ key: "+" }, { key: "=" }],
@@ -47,6 +47,35 @@
             overlay: [{ key: "z" }]
         }
     };
+
+    const YOUTUBE_SHORTCUTS = [
+        { key: "k", description: "play or pause" },
+        { key: "j", description: "back 10 seconds" },
+        { key: "l", description: "forward 10 seconds" },
+        { key: "ArrowLeft", description: "back 5 seconds" },
+        { key: "ArrowRight", description: "forward 5 seconds" },
+        { key: "ArrowUp", description: "volume up" },
+        { key: "ArrowDown", description: "volume down" },
+        { key: "Space", description: "play or pause" },
+        { key: "Home", description: "jump to the start" },
+        { key: "End", description: "jump to the end" },
+        { key: "f", description: "full screen" },
+        { key: "t", description: "theatre mode" },
+        { key: "i", description: "miniplayer" },
+        { key: "m", description: "mute" },
+        { key: "c", description: "captions" },
+        { key: "<", description: "slower playback" },
+        { key: ">", description: "faster playback" }
+    ];
+
+    for (let percent = 0; percent <= 90; percent += 10) {
+        YOUTUBE_SHORTCUTS.push({ key: String(percent / 10), description: `jump to ${percent}%` });
+    }
+
+    const SITE_SHORTCUTS = [
+        { label: "YouTube", shortcuts: YOUTUBE_SHORTCUTS },
+        { label: "Floatplane", shortcuts: [] }
+    ];
 
     const KEY_LABELS = {
         "Space": "Space",
@@ -87,25 +116,57 @@
         return key.length === 1 ? key.toLowerCase() : key;
     }
 
+    function isLetterKey(key) {
+        return key.length === 1 && key.toLowerCase() !== key.toUpperCase();
+    }
+
+    function normaliseShift(value) {
+        return value === true ? true : value === false ? false : null;
+    }
+
     function normaliseBinding(value) {
         const candidate = typeof value === "string" ? { key: value } : value;
         if (!candidate || typeof candidate.key !== "string") {
             return null;
         }
         const key = normaliseEventKey(candidate.key);
-        if (!key) {
+        if (!key || key === "Escape") {
             return null;
+        }
+        let shift = normaliseShift(candidate.shift);
+        if (shift === null && isLetterKey(key)) {
+            shift = false;
         }
         return {
             key,
+            shift,
             ctrl: candidate.ctrl === true,
             alt: candidate.alt === true,
             meta: candidate.meta === true
         };
     }
 
+    function bindingFromEvent(event) {
+        if (!event || typeof event.key !== "string" || event.key.length === 0) {
+            return null;
+        }
+        const key = normaliseEventKey(event.key);
+        if (!isValidCaptureKey(key)) {
+            return null;
+        }
+        const recordsShift = key.length > 1 || isLetterKey(key);
+        return {
+            key,
+            shift: recordsShift ? event.shiftKey === true : null,
+            ctrl: event.ctrlKey === true,
+            alt: event.altKey === true,
+            meta: event.metaKey === true
+        };
+    }
+
     function bindingId(binding) {
-        return `${binding.ctrl ? 1 : 0}${binding.alt ? 1 : 0}${binding.meta ? 1 : 0}:${binding.key}`;
+        const shift = binding.shift === true ? 1 : binding.shift === false ? 0 : 2;
+        return `${shift}${binding.ctrl ? 1 : 0}${binding.alt ? 1 : 0}${binding.meta ? 1 : 0}:${binding.key}`;
     }
 
     function normaliseBindingList(value, fallback) {
@@ -136,13 +197,6 @@
             [minSpeed, maxSpeed] = [maxSpeed, minSpeed];
         }
 
-        const increment = clampNumber(
-            source.increment,
-            LIMITS.incrementMin,
-            LIMITS.incrementMax,
-            VSK.DEFAULT_SETTINGS.increment
-        );
-
         const overlayDurationMs = Math.round(
             clampNumber(
                 source.overlayDurationMs,
@@ -166,10 +220,32 @@
         return {
             minSpeed,
             maxSpeed,
-            increment,
             overlayDurationMs,
             bindings
         };
+    }
+
+    function normaliseSiteSpeeds(value) {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+            return {};
+        }
+        const result = {};
+        for (const [key, rate] of Object.entries(value)) {
+            const speed = Number(rate);
+            if (typeof key !== "string" || key.length === 0 || !Number.isFinite(speed) || speed <= 0) {
+                continue;
+            }
+            result[key] = round(speed);
+        }
+        return result;
+    }
+
+    function siteKey(hostname) {
+        if (typeof hostname !== "string") {
+            return "default";
+        }
+        const host = hostname.trim().toLowerCase().replace(/^www\./, "");
+        return host || "default";
     }
 
     function clampSpeed(value, settings) {
@@ -185,22 +261,12 @@
     }
 
     function stepRate(current, direction, settings) {
-        const { minSpeed, maxSpeed, increment } = settings;
-        const start = Number.isFinite(current) && current > 0 ? current : resetRate(settings);
-
-        if (direction > 0 && start >= maxSpeed) {
-            return round(start);
-        }
-        if (direction < 0 && start <= minSpeed) {
-            return round(start);
-        }
-
-        const position = (start - minSpeed) / increment;
-        const steps = direction > 0
-            ? Math.floor(position + 1e-6) + 1
-            : Math.ceil(position - 1e-6) - 1;
-
-        return round(clamp(minSpeed + steps * increment, minSpeed, maxSpeed));
+        const { minSpeed, maxSpeed } = settings;
+        const start = Number.isFinite(current) && current > 0
+            ? clamp(current, minSpeed, maxSpeed)
+            : resetRate(settings);
+        const next = start + Math.sign(direction) * STEP;
+        return round(clamp(next, minSpeed, maxSpeed));
     }
 
     function formatRate(rate) {
@@ -215,7 +281,10 @@
             return true;
         }
         const tag = target.tagName;
-        return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+            return true;
+        }
+        return typeof target.closest === "function" && target.closest("[contenteditable]") !== null;
     }
 
     function matchesBinding(event, binding) {
@@ -223,6 +292,12 @@
             return false;
         }
         if (event.ctrlKey !== binding.ctrl || event.altKey !== binding.alt || event.metaKey !== binding.meta) {
+            return false;
+        }
+        if (binding.shift === true && !event.shiftKey) {
+            return false;
+        }
+        if (binding.shift === false && event.shiftKey) {
             return false;
         }
         return normaliseEventKey(event.key) === binding.key;
@@ -251,11 +326,31 @@
         if (binding.alt) {
             parts.push(MAC ? "Option" : "Alt");
         }
+        if (binding.shift === true) {
+            parts.push("Shift");
+        }
         if (binding.meta) {
             parts.push(MAC ? "Command" : "Meta");
         }
-        parts.push(KEY_LABELS[binding.key] || binding.key);
+        const label = binding.shift === true && isLetterKey(binding.key)
+            ? binding.key.toUpperCase()
+            : binding.key;
+        parts.push(KEY_LABELS[label] || label);
         return parts.join(" + ");
+    }
+
+    function findShortcutConflicts(binding) {
+        if (!binding || binding.ctrl || binding.alt || binding.meta || binding.shift === true) {
+            return [];
+        }
+        const conflicts = [];
+        for (const site of SITE_SHORTCUTS) {
+            const match = site.shortcuts.find((shortcut) => shortcut.key === binding.key);
+            if (match) {
+                conflicts.push({ site: site.label, description: match.description });
+            }
+        }
+        return conflicts;
     }
 
     function isModifierKey(key) {
@@ -263,18 +358,27 @@
     }
 
     function isValidCaptureKey(key) {
-        return Boolean(key) && key !== "Dead" && key !== "Unidentified" && key !== "Process" && !isModifierKey(key);
+        return Boolean(key) &&
+            key !== "Dead" &&
+            key !== "Unidentified" &&
+            key !== "Process" &&
+            key !== "Escape" &&
+            !isModifierKey(key);
     }
 
     VSK.normaliseEventKey = normaliseEventKey;
     VSK.normaliseBinding = normaliseBinding;
+    VSK.bindingFromEvent = bindingFromEvent;
     VSK.normaliseSettings = normaliseSettings;
+    VSK.normaliseSiteSpeeds = normaliseSiteSpeeds;
+    VSK.siteKey = siteKey;
     VSK.bindingId = bindingId;
     VSK.clampSpeed = clampSpeed;
     VSK.resetRate = resetRate;
     VSK.stepRate = stepRate;
     VSK.formatRate = formatRate;
     VSK.formatBinding = formatBinding;
+    VSK.findShortcutConflicts = findShortcutConflicts;
     VSK.isEditableTarget = isEditableTarget;
     VSK.matchesBinding = matchesBinding;
     VSK.actionForEvent = actionForEvent;

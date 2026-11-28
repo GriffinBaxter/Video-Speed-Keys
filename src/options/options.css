@@ -7,6 +7,7 @@
     --text-muted: #71717a;
     --accent: #2563eb;
     --danger: #b91c1c;
+    --warning: #b45309;
     --success: #15803d;
     --input: #ffffff;
     --input-border: #d4d4d8;
@@ -25,6 +26,7 @@
         --text-muted: #a1a1aa;
         --accent: #60a5fa;
         --danger: #f87171;
+        --warning: #fbbf24;
         --success: #4ade80;
         --input: #111214;
         --input-border: #3f4147;
@@ -178,6 +180,10 @@ h2 {
     color: var(--danger);
 }
 
+.message.warning {
+    color: var(--warning);
+}
+
 .shortcut-list {
     display: grid;
 }
@@ -236,6 +242,10 @@ h2 {
 .chip-group:focus-within {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.chip-group.conflict {
+    border-color: var(--warning);
 }
 
 .chip,

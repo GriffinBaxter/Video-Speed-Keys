@@ -4,11 +4,11 @@
 
     const minInput = document.getElementById("minSpeed");
     const maxInput = document.getElementById("maxSpeed");
-    const incrementInput = document.getElementById("increment");
     const overlaySecondsInput = document.getElementById("overlaySeconds");
     const shortcutsContainer = document.getElementById("shortcuts");
     const rangeError = document.getElementById("rangeError");
     const shortcutError = document.getElementById("shortcutError");
+    const shortcutWarning = document.getElementById("shortcutWarning");
     const status = document.getElementById("status");
     const resetShortcutsButton = document.getElementById("resetShortcuts");
     const resetAllButton = document.getElementById("resetAll");
@@ -16,6 +16,7 @@
     let settings = VSK.normaliseSettings(null);
     let capture = null;
     let statusTimer = 0;
+    let lastWritten = "";
 
     function element(tag, className, text) {
         const node = document.createElement(tag);
@@ -58,6 +59,7 @@
 
     function persist() {
         settings = VSK.normaliseSettings(settings);
+        lastWritten = JSON.stringify(settings);
         try {
             const result = chrome.storage.local.set({ settings });
             if (result && typeof result.catch === "function") {
@@ -70,11 +72,20 @@
         }
     }
 
-    function renderInputs() {
-        minInput.value = String(settings.minSpeed);
-        maxInput.value = String(settings.maxSpeed);
-        incrementInput.value = String(settings.increment);
-        overlaySecondsInput.value = String(settings.overlayDurationMs / 1000);
+    function renderInputs(except) {
+        if (except !== minInput) {
+            minInput.value = String(settings.minSpeed);
+        }
+        if (except !== maxInput) {
+            maxInput.value = String(settings.maxSpeed);
+        }
+        if (except !== overlaySecondsInput) {
+            overlaySecondsInput.value = String(settings.overlayDurationMs / 1000);
+        }
+    }
+
+    function describeConflicts(conflicts) {
+        return conflicts.map((conflict) => `${conflict.site}'s ${conflict.description}`).join(", ");
     }
 
     function buildChip(actionId, binding, index) {
@@ -87,9 +98,20 @@
             chip.textContent = "Press keys…";
             chip.setAttribute("aria-label", "Press the new shortcut, or Escape to cancel");
         } else {
+            const conflicts = VSK.findShortcutConflicts(binding);
             chip.textContent = VSK.formatBinding(binding);
-            chip.title = "Change shortcut";
-            chip.setAttribute("aria-label", `Change shortcut ${VSK.formatBinding(binding)}`);
+            chip.setAttribute(
+                "aria-label",
+                conflicts.length > 0
+                    ? `Change shortcut ${VSK.formatBinding(binding)}, may conflict with ${describeConflicts(conflicts)}`
+                    : `Change shortcut ${VSK.formatBinding(binding)}`
+            );
+            if (conflicts.length > 0) {
+                group.classList.add("conflict");
+                chip.title = `May also trigger ${describeConflicts(conflicts)}. Click to change.`;
+            } else {
+                chip.title = "Change shortcut";
+            }
             chip.addEventListener("click", () => startCapture(actionId, index));
         }
 
@@ -108,6 +130,21 @@
         chip.type = "button";
         chip.setAttribute("aria-label", "Press the new shortcut, or Escape to cancel");
         return chip;
+    }
+
+    function renderWarnings() {
+        const notices = [];
+        for (const action of VSK.ACTION_DEFINITIONS) {
+            for (const binding of settings.bindings[action.id] || []) {
+                const conflicts = VSK.findShortcutConflicts(binding);
+                if (conflicts.length === 0) {
+                    continue;
+                }
+                notices.push(`${VSK.formatBinding(binding)} may also trigger ${describeConflicts(conflicts)}.`);
+            }
+        }
+        shortcutWarning.textContent = notices.join(" ");
+        shortcutWarning.hidden = notices.length === 0;
     }
 
     function renderShortcuts() {
@@ -140,6 +177,8 @@
             row.append(copy, keys);
             shortcutsContainer.append(row);
         }
+
+        renderWarnings();
 
         if (capture) {
             const chip = shortcutsContainer.querySelector(".chip.capturing");
@@ -237,17 +276,12 @@
             return;
         }
 
-        const key = VSK.normaliseEventKey(event.key);
-        if (!VSK.isValidCaptureKey(key)) {
+        const binding = VSK.bindingFromEvent(event);
+        if (!binding) {
             return;
         }
 
-        commitBinding({
-            key,
-            ctrl: event.ctrlKey,
-            alt: event.altKey,
-            meta: event.metaKey
-        });
+        commitBinding(binding);
     }
 
     function removeBinding(actionId, index) {
@@ -263,7 +297,6 @@
     function readRange() {
         const minSpeed = minInput.valueAsNumber;
         const maxSpeed = maxInput.valueAsNumber;
-        const increment = incrementInput.valueAsNumber;
         const overlaySeconds = overlaySecondsInput.valueAsNumber;
 
         if (!Number.isFinite(minSpeed) || minSpeed < VSK.LIMITS.speedMin || minSpeed > VSK.LIMITS.speedMax) {
@@ -274,9 +307,6 @@
         }
         if (minSpeed >= maxSpeed) {
             return { error: "Minimum speed must be lower than maximum speed." };
-        }
-        if (!Number.isFinite(increment) || increment < VSK.LIMITS.incrementMin || increment > VSK.LIMITS.incrementMax) {
-            return { error: `Step size must be between ${VSK.LIMITS.incrementMin} and ${VSK.LIMITS.incrementMax}.` };
         }
         if (
             !Number.isFinite(overlaySeconds) ||
@@ -291,7 +321,6 @@
         return {
             minSpeed,
             maxSpeed,
-            increment,
             overlayDurationMs: Math.round(overlaySeconds * 1000)
         };
     }
@@ -306,7 +335,6 @@
         showRangeError("");
         settings.minSpeed = result.minSpeed;
         settings.maxSpeed = result.maxSpeed;
-        settings.increment = result.increment;
         settings.overlayDurationMs = result.overlayDurationMs;
         persist();
     }
@@ -334,16 +362,37 @@
         setStatus("Defaults restored");
     }
 
+    function hasFocusedInput() {
+        const active = document.activeElement;
+        return active === minInput || active === maxInput || active === overlaySecondsInput;
+    }
+
+    function onStorageChanged(changes, areaName) {
+        if (areaName !== "local" || !changes.settings || capture) {
+            return;
+        }
+        const incoming = VSK.normaliseSettings(changes.settings.newValue);
+        if (JSON.stringify(incoming) === lastWritten) {
+            return;
+        }
+        settings = incoming;
+        if (hasFocusedInput()) {
+            renderInputs(document.activeElement);
+            renderShortcuts();
+        } else {
+            render();
+        }
+        setStatus("Updated from another tab");
+    }
+
     minInput.min = String(VSK.LIMITS.speedMin);
     minInput.max = String(VSK.LIMITS.speedMax);
     maxInput.min = String(VSK.LIMITS.speedMin);
     maxInput.max = String(VSK.LIMITS.speedMax);
-    incrementInput.min = String(VSK.LIMITS.incrementMin);
-    incrementInput.max = String(VSK.LIMITS.incrementMax);
     overlaySecondsInput.min = String(VSK.LIMITS.overlayMinMs / 1000);
     overlaySecondsInput.max = String(VSK.LIMITS.overlayMaxMs / 1000);
 
-    for (const input of [minInput, maxInput, incrementInput, overlaySecondsInput]) {
+    for (const input of [minInput, maxInput, overlaySecondsInput]) {
         input.addEventListener("change", onRangeChange);
     }
 
@@ -352,8 +401,15 @@
 
     chrome.storage.local.get("settings").then((stored) => {
         settings = VSK.normaliseSettings(stored.settings);
+        lastWritten = JSON.stringify(settings);
         render();
     }).catch(() => {
         render();
+    }).finally(() => {
+        try {
+            chrome.storage.onChanged.addListener(onStorageChanged);
+        } catch (error) {
+            console.warn("Video Speed Keys: could not watch for changes from other tabs.", error);
+        }
     });
 })();

@@ -2,7 +2,9 @@
     const VSK = globalThis.VSK;
     const SET_RATE_EVENT = "vsk:set-rate";
     const QUERY_EVENT = "vsk:query";
+    const RATE_CHANGED_EVENT = "vsk:rate-changed";
     const SAVE_DELAY_MS = 250;
+    const EXPECTED_TTL_MS = 2000;
 
     let settings = VSK.normaliseSettings(null);
     let pendingSpeed = null;
@@ -10,15 +12,47 @@
     let hideTimer = 0;
     let overlayHost = null;
     let overlayPill = null;
+    let savedSpeeds = {};
+    let userInteracted = false;
+    let expectedRates = [];
+    let persistQueue = Promise.resolve();
+
+    function contextAvailable() {
+        try {
+            return Boolean(chrome && chrome.runtime && chrome.runtime.id);
+        } catch (error) {
+            return false;
+        }
+    }
 
     function queryPlayer() {
-        const root = document.documentElement;
         document.dispatchEvent(new Event(QUERY_EVENT));
+        const root = document.documentElement;
         const speed = Number(root.dataset.vskSpeed);
         return {
             available: root.dataset.vskAvailable === "1",
+            live: root.dataset.vskLive === "1",
+            ad: root.dataset.vskAd === "1",
             speed: Number.isFinite(speed) && speed > 0 ? speed : null
         };
+    }
+
+    function expectRate(rate) {
+        expectedRates.push({ rate, at: Date.now() });
+        if (expectedRates.length > 10) {
+            expectedRates.shift();
+        }
+    }
+
+    function consumeExpectedRate(rate) {
+        const now = Date.now();
+        expectedRates = expectedRates.filter((entry) => now - entry.at <= EXPECTED_TTL_MS);
+        const index = expectedRates.findIndex((entry) => Math.abs(entry.rate - rate) < 0.001);
+        if (index === -1) {
+            return false;
+        }
+        expectedRates.splice(0, index + 1);
+        return true;
     }
 
     function setPlayerRate(rate) {
@@ -27,20 +61,35 @@
         if (root.dataset.vskRate !== value) {
             root.dataset.vskRate = value;
         }
+        expectRate(rate);
         document.dispatchEvent(new Event(SET_RATE_EVENT));
         const applied = Number(root.dataset.vskSpeed);
-        return Number.isFinite(applied) && applied > 0 ? applied : rate;
+        if (Number.isFinite(applied) && applied > 0) {
+            if (Math.abs(applied - rate) > 0.001) {
+                expectRate(applied);
+            }
+            return applied;
+        }
+        return rate;
     }
 
     function persistSpeed(rate) {
-        try {
-            const result = chrome.storage.local.set({ videoSpeed: rate });
-            if (result && typeof result.catch === "function") {
-                result.catch(() => {});
-            }
-        } catch (error) {
-            console.warn("Video Speed Keys: could not save the playback speed.", error);
+        if (!contextAvailable()) {
+            return;
         }
+        const key = VSK.siteKey(location.hostname);
+        savedSpeeds = { ...savedSpeeds, [key]: rate };
+        persistQueue = persistQueue
+            .then(async () => {
+                const stored = await chrome.storage.local.get("siteSpeeds");
+                const speeds = VSK.normaliseSiteSpeeds(stored.siteSpeeds);
+                speeds[key] = rate;
+                savedSpeeds = speeds;
+                await chrome.storage.local.set({ siteSpeeds: speeds });
+            })
+            .catch(() => {
+                console.warn("Video Speed Keys: could not save the playback speed.");
+            });
     }
 
     function flushPendingSpeed() {
@@ -158,23 +207,31 @@
             return;
         }
 
+        userInteracted = true;
+
         const player = queryPlayer();
         if (!player.available) {
             return;
         }
 
-        event.preventDefault();
-
         if (action === "overlay") {
+            event.preventDefault();
             showOverlay(player.speed ?? VSK.resetRate(settings));
             return;
         }
 
-        let next = player.speed ?? VSK.resetRate(settings);
+        if (player.live || player.ad) {
+            return;
+        }
+
+        event.preventDefault();
+
+        const current = player.speed ?? VSK.resetRate(settings);
+        let next = current;
         if (action === "speedUp") {
-            next = VSK.stepRate(player.speed, 1, settings);
+            next = VSK.stepRate(current, 1, settings);
         } else if (action === "speedDown") {
-            next = VSK.stepRate(player.speed, -1, settings);
+            next = VSK.stepRate(current, -1, settings);
         } else if (action === "reset") {
             next = VSK.resetRate(settings);
         }
@@ -182,6 +239,49 @@
         const applied = setPlayerRate(next);
         showOverlay(applied);
         saveSpeed(applied);
+    }
+
+    function onRateChanged() {
+        const root = document.documentElement;
+        if (root.dataset.vskAvailable !== "1" || root.dataset.vskLive === "1" || root.dataset.vskAd === "1") {
+            return;
+        }
+        const rate = Number(root.dataset.vskSpeed);
+        if (!Number.isFinite(rate) || rate <= 0) {
+            return;
+        }
+        if (consumeExpectedRate(rate)) {
+            return;
+        }
+        showOverlay(rate);
+        saveSpeed(rate);
+    }
+
+    function onSettingsChanged(value) {
+        settings = VSK.normaliseSettings(value);
+
+        const player = queryPlayer();
+        const active = player.available && !player.live && !player.ad && player.speed !== null;
+        const speed = active ? player.speed : savedSpeeds[VSK.siteKey(location.hostname)];
+        if (speed === undefined || speed === null) {
+            return;
+        }
+
+        const clamped = VSK.clampSpeed(speed, settings);
+        if (clamped === null) {
+            return;
+        }
+        if (active && Math.abs(clamped - speed) < 0.001) {
+            return;
+        }
+
+        const applied = setPlayerRate(clamped);
+        if (active) {
+            showOverlay(applied);
+            saveSpeed(applied);
+        } else if (Math.abs(clamped - speed) >= 0.001) {
+            saveSpeed(clamped);
+        }
     }
 
     function applyStoredSpeed(value) {
@@ -192,17 +292,33 @@
         if (speed === null) {
             return;
         }
-        setPlayerRate(speed);
         if (speed !== Number(value)) {
             persistSpeed(speed);
         }
+        setPlayerRate(speed);
     }
 
     async function loadSettings() {
+        if (!contextAvailable()) {
+            return;
+        }
         try {
-            const stored = await chrome.storage.local.get(["settings", "videoSpeed"]);
+            const stored = await chrome.storage.local.get(["settings", "siteSpeeds", "videoSpeed"]);
             settings = VSK.normaliseSettings(stored.settings);
-            applyStoredSpeed(stored.videoSpeed);
+            savedSpeeds = VSK.normaliseSiteSpeeds(stored.siteSpeeds);
+
+            const key = VSK.siteKey(location.hostname);
+            let speed = savedSpeeds[key];
+            if (speed === undefined) {
+                const legacy = VSK.clampSpeed(stored.videoSpeed, settings);
+                if (legacy !== null) {
+                    speed = legacy;
+                    persistSpeed(legacy);
+                }
+            }
+            if (!userInteracted && speed !== undefined) {
+                applyStoredSpeed(speed);
+            }
         } catch (error) {
             console.warn("Video Speed Keys: could not load settings.", error);
         }
@@ -210,6 +326,7 @@
 
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("fullscreenchange", mountOverlay);
+    document.addEventListener(RATE_CHANGED_EVENT, onRateChanged);
     window.addEventListener("pagehide", flushPendingSpeed);
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden") {
@@ -217,12 +334,18 @@
         }
     });
 
-    chrome.storage.onChanged.addListener((changes, areaName) => {
-        if (areaName !== "local" || !changes.settings) {
-            return;
+    if (contextAvailable()) {
+        try {
+            chrome.storage.onChanged.addListener((changes, areaName) => {
+                if (areaName !== "local" || !changes.settings) {
+                    return;
+                }
+                onSettingsChanged(changes.settings.newValue);
+            });
+        } catch (error) {
+            console.warn("Video Speed Keys: settings updates are unavailable until this page is reloaded.");
         }
-        settings = VSK.normaliseSettings(changes.settings.newValue);
-    });
+    }
 
     loadSettings();
 })();

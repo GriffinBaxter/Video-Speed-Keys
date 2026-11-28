@@ -1,12 +1,15 @@
 # Video Speed Keys
 
-A Chrome extension for changing video playback speed with keyboard shortcuts on YouTube and Floatplane. It remembers your last speed and shows a small overlay whenever the speed changes.
+A Chrome extension for changing video playback speed with keyboard shortcuts on YouTube and Floatplane. It remembers a speed for each site and shows a small overlay whenever the speed changes.
 
 ## Features
 
 - Speed up, slow down, and reset playback with rebindable shortcuts.
-- Set the minimum and maximum speed, plus the step size.
-- Remember your speed across videos and tabs.
+- Set the minimum and maximum speed. Each change moves by 0.25x.
+- Remember a separate speed for each site.
+- Show the overlay for speed changes made with the site's own controls too.
+- Leave live streams alone while you are watching at the live point.
+- Warn when a shortcut overlaps one of the site's own keys.
 
 ## Supported sites
 
@@ -31,13 +34,14 @@ Reload any YouTube or Floatplane tabs that were open before installing.
 | Reset speed | `*` |
 | Show speed | `z` |
 
-Shortcuts are ignored while you are typing in a text field.
+Shortcuts can also use Ctrl, Alt, Shift, and Command. Escape cancels capture and can't be bound. Shortcuts are ignored while you are typing in a text field.
 
 ## Settings
 
 - **Minimum speed** and **maximum speed** set the allowed range. The defaults are 0.25x and 2x.
-- **Step size** controls how far each shortcut moves the speed. The default is 0.25x.
 - **Overlay duration** controls how long the speed indicator stays on screen.
 - **Shortcuts** can be changed, added, or removed. Each action can have more than one key.
 - **Reset shortcuts** restores the default keys.
 - **Restore defaults** restores everything.
+
+Each site keeps its own speed, so changing the speed on YouTube does not change Floatplane. Live streams that are playing at the live point are left alone, and shortcuts work again once you seek back into the stream.

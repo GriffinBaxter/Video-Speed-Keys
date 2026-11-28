@@ -19,7 +19,7 @@
         <section class="card" aria-labelledby="range-heading">
             <div class="section-heading">
                 <h2 id="range-heading">Speed range</h2>
-                <p>Speeds move through steps from the minimum up to the maximum.</p>
+                <p>Playback speed stays between the minimum and the maximum.</p>
             </div>
             <div class="field-grid">
                 <label class="field">
@@ -37,13 +37,6 @@
                     </span>
                 </label>
                 <label class="field">
-                    <span class="field-label">Step size</span>
-                    <span class="input-wrap">
-                        <input id="increment" type="number" min="0.05" max="8" step="0.05" inputmode="decimal" autocomplete="off">
-                        <span class="suffix">x</span>
-                    </span>
-                </label>
-                <label class="field">
                     <span class="field-label">Overlay duration</span>
                     <span class="input-wrap">
                         <input id="overlaySeconds" type="number" min="0.2" max="10" step="0.1" inputmode="decimal" autocomplete="off">
@@ -51,17 +44,18 @@
                     </span>
                 </label>
             </div>
-            <p class="hint">YouTube's own player indicator stops at 4x. Higher speeds still apply to the video.</p>
+            <p class="hint">Each speed change moves by 0.25x. YouTube's own player indicator stops at 4x. Higher speeds still apply to the video.</p>
             <p id="rangeError" class="message error" role="alert" hidden></p>
         </section>
 
         <section class="card" aria-labelledby="shortcuts-heading">
             <div class="section-heading">
                 <h2 id="shortcuts-heading">Shortcuts</h2>
-                <p>Click a shortcut to change it, or add another key for the same action. Shortcuts are ignored while typing in a text field.</p>
+                <p>Click a shortcut to change it, or add another key for the same action. Shortcuts are ignored while typing in a text field. Escape cancels capture and can't be bound.</p>
             </div>
             <div id="shortcuts" class="shortcut-list"></div>
             <p id="shortcutError" class="message error" role="alert" hidden></p>
+            <p id="shortcutWarning" class="message warning" role="status" hidden></p>
             <div class="section-actions">
                 <button id="resetShortcuts" class="button secondary" type="button">Reset shortcuts</button>
             </div>
