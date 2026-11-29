@@ -2,6 +2,8 @@
 
 A Chrome extension for changing video playback speed with keyboard shortcuts on YouTube, Floatplane, and other popular video sites. It remembers one speed across all supported sites and shows a small overlay whenever the speed changes.
 
+![Video Speed Keys settings page](docs/screenshot.png)
+
 ## Features
 
 - Speed up, slow down, and reset playback with rebindable shortcuts.
