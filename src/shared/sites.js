@@ -47,7 +47,7 @@
     ];
 
     const SITES = [
-        // The first host in each list is the key used to save that site's speed.
+        // matches overrides hosts when the player only lives on some paths.
         // stickyMs briefly reasserts a speed that the site's own player resets.
         {
             id: "youtube",
@@ -59,7 +59,7 @@
             id: "floatplane",
             label: "Floatplane",
             hosts: ["floatplane.com"],
-            shortcuts: []
+            shortcuts: COMMON_PLAYER_SHORTCUTS
         },
         {
             id: "vimeo",
@@ -93,6 +93,10 @@
             id: "primevideo",
             label: "Prime Video",
             hosts: ["primevideo.com", ...AMAZON_HOSTS],
+            matches: [
+                "*://*.primevideo.com/*",
+                ...AMAZON_HOSTS.map((host) => `*://*.${host}/gp/video*`)
+            ],
             shortcuts: COMMON_PLAYER_SHORTCUTS,
             stickyMs: 2000
         },
@@ -282,6 +286,7 @@
             id: "linkedinlearning",
             label: "LinkedIn Learning",
             hosts: ["linkedin.com"],
+            matches: ["*://*.linkedin.com/learning*"],
             shortcuts: COMMON_PLAYER_SHORTCUTS,
             stickyMs: 750
         },
@@ -359,6 +364,7 @@
             id: "abciview",
             label: "ABC iview",
             hosts: ["abc.net.au"],
+            matches: ["*://*.abc.net.au/iview*", "*://*.iview.abc.net.au/*"],
             shortcuts: COMMON_PLAYER_SHORTCUTS,
             stickyMs: 1500
         },
@@ -366,6 +372,7 @@
             id: "sbsondemand",
             label: "SBS On Demand",
             hosts: ["sbs.com.au"],
+            matches: ["*://*.sbs.com.au/ondemand*"],
             shortcuts: COMMON_PLAYER_SHORTCUTS,
             stickyMs: 1500
         },
@@ -373,6 +380,7 @@
             id: "bbciplayer",
             label: "BBC iPlayer",
             hosts: ["bbc.co.uk"],
+            matches: ["*://*.bbc.co.uk/iplayer*"],
             shortcuts: COMMON_PLAYER_SHORTCUTS,
             stickyMs: 1500
         },

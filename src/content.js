@@ -5,6 +5,7 @@
     const RATE_CHANGED_EVENT = "vsk:rate-changed";
     const SAVE_DELAY_MS = 250;
     const EXPECTED_TTL_MS = 2000;
+    const SPEED_KEY = "videoSpeed";
 
     let settings = VSK.normaliseSettings(null);
     let pendingSpeed = null;
@@ -12,7 +13,7 @@
     let hideTimer = 0;
     let overlayHost = null;
     let overlayPill = null;
-    let savedSpeeds = {};
+    let sharedSpeed = null;
     let userInteracted = false;
     let expectedRates = [];
     let persistQueue = Promise.resolve();
@@ -74,19 +75,12 @@
     }
 
     function persistSpeed(rate) {
+        sharedSpeed = rate;
         if (!contextAvailable()) {
             return;
         }
-        const key = VSK.siteKey(location.hostname);
-        savedSpeeds = { ...savedSpeeds, [key]: rate };
         persistQueue = persistQueue
-            .then(async () => {
-                const stored = await chrome.storage.local.get("siteSpeeds");
-                const speeds = VSK.normaliseSiteSpeeds(stored.siteSpeeds);
-                speeds[key] = rate;
-                savedSpeeds = speeds;
-                await chrome.storage.local.set({ siteSpeeds: speeds });
-            })
+            .then(() => chrome.storage.local.set({ [SPEED_KEY]: rate }))
             .catch(() => {
                 console.warn("Video Speed Keys: could not save the playback speed.");
             });
@@ -257,13 +251,32 @@
         saveSpeed(rate);
     }
 
+    function applySharedSpeed(value, announce) {
+        const speed = VSK.clampSpeed(value, settings);
+        if (speed === null) {
+            return;
+        }
+        sharedSpeed = speed;
+
+        const player = queryPlayer();
+        const active = player.available && !player.live && !player.ad && player.speed !== null;
+        if (active && Math.abs(player.speed - speed) < 0.001) {
+            return;
+        }
+
+        const applied = setPlayerRate(speed);
+        if (active && announce) {
+            showOverlay(applied);
+        }
+    }
+
     function onSettingsChanged(value) {
         settings = VSK.normaliseSettings(value);
 
         const player = queryPlayer();
         const active = player.available && !player.live && !player.ad && player.speed !== null;
-        const speed = active ? player.speed : savedSpeeds[VSK.siteKey(location.hostname)];
-        if (speed === undefined || speed === null) {
+        const speed = active ? player.speed : sharedSpeed;
+        if (speed === null) {
             return;
         }
 
@@ -284,40 +297,24 @@
         }
     }
 
-    function applyStoredSpeed(value) {
-        if (value === undefined || value === null) {
-            return;
-        }
-        const speed = VSK.clampSpeed(value, settings);
-        if (speed === null) {
-            return;
-        }
-        if (speed !== Number(value)) {
-            persistSpeed(speed);
-        }
-        setPlayerRate(speed);
-    }
-
     async function loadSettings() {
         if (!contextAvailable()) {
             return;
         }
         try {
-            const stored = await chrome.storage.local.get(["settings", "siteSpeeds", "videoSpeed"]);
+            const stored = await chrome.storage.local.get(["settings", SPEED_KEY]);
             settings = VSK.normaliseSettings(stored.settings);
-            savedSpeeds = VSK.normaliseSiteSpeeds(stored.siteSpeeds);
 
-            const key = VSK.siteKey(location.hostname);
-            let speed = savedSpeeds[key];
-            if (speed === undefined) {
-                const legacy = VSK.clampSpeed(stored.videoSpeed, settings);
-                if (legacy !== null) {
-                    speed = legacy;
-                    persistSpeed(legacy);
-                }
+            const speed = VSK.clampSpeed(stored[SPEED_KEY], settings);
+            if (speed === null) {
+                return;
             }
-            if (!userInteracted && speed !== undefined) {
-                applyStoredSpeed(speed);
+            sharedSpeed = speed;
+            if (speed !== Number(stored[SPEED_KEY])) {
+                persistSpeed(speed);
+            }
+            if (!userInteracted) {
+                applySharedSpeed(speed, false);
             }
         } catch (error) {
             console.warn("Video Speed Keys: could not load settings.", error);
@@ -337,10 +334,15 @@
     if (contextAvailable()) {
         try {
             chrome.storage.onChanged.addListener((changes, areaName) => {
-                if (areaName !== "local" || !changes.settings) {
+                if (areaName !== "local") {
                     return;
                 }
-                onSettingsChanged(changes.settings.newValue);
+                if (changes.settings) {
+                    onSettingsChanged(changes.settings.newValue);
+                }
+                if (changes[SPEED_KEY]) {
+                    applySharedSpeed(changes[SPEED_KEY].newValue, true);
+                }
             });
         } catch (error) {
             console.warn("Video Speed Keys: settings updates are unavailable until this page is reloaded.");

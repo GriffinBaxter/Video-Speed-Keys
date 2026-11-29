@@ -255,6 +255,20 @@
         stickyAttempts = 0;
     }
 
+    function onPointerDown(event) {
+        if (stickyUntil === 0) {
+            return;
+        }
+        const target = event.target;
+        if (target instanceof Element && target.closest("video")) {
+            return;
+        }
+        // The user is interacting with the page, so stop reasserting our speed.
+        // This lets a deliberate choice from the site's speed menu win.
+        stickyUntil = 0;
+        stickyAttempts = 0;
+    }
+
     function applyRate(rate) {
         const video = getVideo();
         const live = isLiveAtEdge(video);
@@ -427,6 +441,7 @@
         updateState();
     }
 
+    document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener(SET_RATE_EVENT, handleSetRate);
     document.addEventListener(QUERY_EVENT, handleQuery);
     document.addEventListener("ratechange", handleRateChange, true);

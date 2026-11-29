@@ -203,38 +203,6 @@
         };
     }
 
-    function normaliseSiteSpeeds(value) {
-        if (!value || typeof value !== "object" || Array.isArray(value)) {
-            return {};
-        }
-        const result = {};
-        for (const [key, rate] of Object.entries(value)) {
-            const speed = Number(rate);
-            if (typeof key !== "string" || key.length === 0 || !Number.isFinite(speed) || speed <= 0) {
-                continue;
-            }
-            result[key] = round(speed);
-        }
-        return result;
-    }
-
-    function siteKey(hostname) {
-        if (typeof hostname !== "string") {
-            return "default";
-        }
-        const host = hostname.trim().toLowerCase();
-        if (!host) {
-            return "default";
-        }
-        if (siteRegistry && typeof siteRegistry.siteForHostname === "function") {
-            const site = siteRegistry.siteForHostname(host);
-            if (site && Array.isArray(site.hosts) && site.hosts.length > 0) {
-                return site.hosts[0];
-            }
-        }
-        return host.replace(/^www\./, "") || "default";
-    }
-
     function clampSpeed(value, settings) {
         const speed = typeof value === "number" ? value : Number(value);
         if (!Number.isFinite(speed) || speed <= 0) {
@@ -357,8 +325,6 @@
     VSK.normaliseBinding = normaliseBinding;
     VSK.bindingFromEvent = bindingFromEvent;
     VSK.normaliseSettings = normaliseSettings;
-    VSK.normaliseSiteSpeeds = normaliseSiteSpeeds;
-    VSK.siteKey = siteKey;
     VSK.bindingId = bindingId;
     VSK.clampSpeed = clampSpeed;
     VSK.resetRate = resetRate;

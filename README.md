@@ -1,15 +1,15 @@
 # Video Speed Keys
 
-A Chrome extension for changing video playback speed with keyboard shortcuts on YouTube, Floatplane, and other popular video sites. It remembers a speed for each site and shows a small overlay whenever the speed changes.
+A Chrome extension for changing video playback speed with keyboard shortcuts on YouTube, Floatplane, and other popular video sites. It remembers one speed across all supported sites and shows a small overlay whenever the speed changes.
 
 ## Features
 
 - Speed up, slow down, and reset playback with rebindable shortcuts.
 - Set the minimum and maximum speed. Each change moves by 0.25x.
-- Remember a separate speed for each site.
+- Remember one speed across all supported sites.
 - Show the overlay for speed changes made with the site's own controls too.
 - Leave live streams alone while you are watching at the live point.
-- Warn when a shortcut overlaps one of the site's own keys.
+- Warn when a shortcut overlaps a known player shortcut.
 
 ## Supported sites
 
@@ -80,6 +80,8 @@ A Chrome extension for changing video playback speed with keyboard shortcuts on 
 
 ## Installation
 
+Video Speed Keys requires Chrome 111 or later.
+
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode**.
 3. Choose **Load unpacked** and select this folder.
@@ -106,4 +108,14 @@ Shortcuts can also use Ctrl, Alt, Shift, and Command. Escape cancels capture and
 - **Reset shortcuts** restores the default keys.
 - **Restore defaults** restores everything.
 
-Each site keeps its own speed, so changing the speed on YouTube does not change Vimeo. Live streams that are playing at the live point are left alone, and shortcuts work again once you seek back into the stream. Some streaming players reset the speed themselves, so the extension briefly reapplies it after a change.
+The same speed is used on every supported site, and a change applies to open tabs as well. Live streams that are playing at the live point are left alone, and shortcuts work again once you seek back into the stream. Some streaming players reset the speed themselves, so the extension briefly reapplies it after a change, unless you use the player's own controls in the meantime.
+
+## Development
+
+Add or change sites in `src/shared/sites.js`. The manifest's content script matches are generated from that file, so run:
+
+```
+node scripts/sync-site-matches.js
+```
+
+`node scripts/sync-site-matches.js --check` verifies the manifest is in sync, and CI runs the same check.
