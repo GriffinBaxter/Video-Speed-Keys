@@ -2,6 +2,7 @@
     const SET_RATE_EVENT = "vsk:set-rate";
     const QUERY_EVENT = "vsk:query";
     const RATE_CHANGED_EVENT = "vsk:rate-changed";
+    const SEEK_EVENT = "vsk:seek";
     const RATE_EPSILON = 0.001;
     const LIVE_EDGE_SECONDS = 10;
     const APPLIED_TTL_MS = 1500;
@@ -384,6 +385,40 @@
         updateState();
     }
 
+    function handleSeekRequest() {
+        const element = root();
+        const delta = Number(element.dataset.vskSeek);
+        delete element.dataset.vskSeek;
+        if (!Number.isFinite(delta) || delta === 0) {
+            return;
+        }
+
+        const video = getVideo();
+        if (!video || isAdShowing()) {
+            return;
+        }
+
+        const player = isYouTube ? getYouTubePlayer() : null;
+        if (player && typeof player.seekBy === "function") {
+            try {
+                player.seekBy(delta);
+                return;
+            } catch (error) {
+                // Fall back to the video element below.
+            }
+        }
+
+        const duration = Number.isFinite(video.duration) ? video.duration : null;
+        let target = video.currentTime + delta;
+        if (target < 0) {
+            target = 0;
+        }
+        if (duration !== null && target > duration) {
+            target = duration;
+        }
+        video.currentTime = target;
+    }
+
     function handleRateChange(event) {
         const video = event.target;
         if (!(video instanceof HTMLVideoElement)) {
@@ -444,6 +479,7 @@
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener(SET_RATE_EVENT, handleSetRate);
     document.addEventListener(QUERY_EVENT, handleQuery);
+    document.addEventListener(SEEK_EVENT, handleSeekRequest);
     document.addEventListener("ratechange", handleRateChange, true);
     document.addEventListener("loadedmetadata", handleMediaEvent, true);
     document.addEventListener("play", handleMediaEvent, true);

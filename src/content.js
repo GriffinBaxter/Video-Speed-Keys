@@ -3,9 +3,20 @@
     const SET_RATE_EVENT = "vsk:set-rate";
     const QUERY_EVENT = "vsk:query";
     const RATE_CHANGED_EVENT = "vsk:rate-changed";
+    const SEEK_EVENT = "vsk:seek";
     const SAVE_DELAY_MS = 250;
     const EXPECTED_TTL_MS = 2000;
     const SPEED_KEY = "videoSpeed";
+    const SEEK_DELTAS = {
+        ArrowLeft: -5,
+        ArrowRight: 5,
+        j: -10,
+        l: 10
+    };
+
+    // Chrome de-duplicates content script files across worlds, so sites.js only
+    // runs in the page bridge's world. Detect YouTube from the hostname instead.
+    const isYouTube = /(^|\.)youtube\.com$/i.test(location.hostname);
 
     let settings = VSK.normaliseSettings(null);
     let pendingSpeed = null;
@@ -186,6 +197,48 @@
         }, settings.overlayDurationMs);
     }
 
+    function isInteractiveTarget(target) {
+        if (!target || target.nodeType !== Node.ELEMENT_NODE || typeof target.closest !== "function") {
+            return false;
+        }
+        // The seek bar is a slider too, but arrow keys there should still seek.
+        if (target.closest(".ytp-progress-bar")) {
+            return false;
+        }
+        return target.closest(
+            'input, textarea, select, [contenteditable]:not([contenteditable="false"]), ' +
+            '[role="slider"], [role="menu"], [role="menubar"], [role="menuitem"], ' +
+            '[role="listbox"], [role="option"], [role="textbox"], [role="spinbutton"], ' +
+            '[role="tablist"], [role="tab"], [role="combobox"]'
+        ) !== null;
+    }
+
+    function handleSeekKey(event, target) {
+        if (!isYouTube || event.ctrlKey || event.altKey || event.metaKey) {
+            return;
+        }
+        const key = VSK.normaliseEventKey(event.key);
+        if (!Object.prototype.hasOwnProperty.call(SEEK_DELTAS, key) || isInteractiveTarget(target)) {
+            return;
+        }
+        const delta = SEEK_DELTAS[key];
+
+        const player = queryPlayer();
+        if (!player.available || player.ad || player.speed === null) {
+            return;
+        }
+        // YouTube scales its seek distance with the playback rate, so take over
+        // the seek keys while a non-normal speed is active.
+        if (Math.abs(player.speed - 1) < 0.001) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        document.documentElement.dataset.vskSeek = String(delta);
+        document.dispatchEvent(new Event(SEEK_EVENT));
+    }
+
     function onKeyDown(event) {
         if (event.defaultPrevented || event.isComposing) {
             return;
@@ -198,6 +251,7 @@
 
         const action = VSK.actionForEvent(event, settings.bindings);
         if (!action) {
+            handleSeekKey(event, target);
             return;
         }
 

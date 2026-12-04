@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "Video Speed Keys",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "description": "Change video playback speed with rebindable keyboard shortcuts on YouTube, Floatplane, and other popular video sites.",
     "minimum_chrome_version": "111",
     "icons": {
@@ -192,7 +192,7 @@
                 "*://*.viu.com/*",
                 "*://*.abema.tv/*"
             ],
-            "js": ["src/shared/sites.js", "src/shared/settings.js", "src/content.js"],
+            "js": ["src/shared/settings.js", "src/content.js"],
             "run_at": "document_start"
         }
     ]
