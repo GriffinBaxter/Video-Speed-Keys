@@ -4,16 +4,26 @@
 
     const minInput = document.getElementById("minSpeed");
     const maxInput = document.getElementById("maxSpeed");
+    const speedStepInput = document.getElementById("speedStep");
     const overlaySecondsInput = document.getElementById("overlaySeconds");
+    const overlayPositionInput = document.getElementById("overlayPosition");
+    const speedStepValue = document.getElementById("speedStepValue");
     const shortcutsContainer = document.getElementById("shortcuts");
     const rangeError = document.getElementById("rangeError");
     const shortcutError = document.getElementById("shortcutError");
     const shortcutWarning = document.getElementById("shortcutWarning");
+    const disabledSiteForm = document.getElementById("disabledSiteForm");
+    const disabledSiteInput = document.getElementById("disabledSiteInput");
+    const disabledSiteAdd = document.getElementById("disabledSiteAdd");
+    const disabledSiteError = document.getElementById("disabledSiteError");
+    const disabledSiteList = document.getElementById("disabledSiteList");
+    const disabledSiteEmpty = document.getElementById("disabledSiteEmpty");
     const status = document.getElementById("status");
     const resetShortcutsButton = document.getElementById("resetShortcuts");
     const resetAllButton = document.getElementById("resetAll");
 
     let settings = VSK.normaliseSettings(null);
+    let disabledSites = [];
     let capture = null;
     let statusTimer = 0;
     let lastWritten = "";
@@ -79,8 +89,85 @@
         if (except !== maxInput) {
             maxInput.value = String(settings.maxSpeed);
         }
+        if (except !== speedStepInput) {
+            speedStepInput.value = String(settings.step);
+        }
         if (except !== overlaySecondsInput) {
             overlaySecondsInput.value = String(settings.overlayDurationMs / 1000);
+        }
+        if (except !== overlayPositionInput) {
+            overlayPositionInput.value = settings.overlayPosition;
+        }
+        speedStepValue.textContent = VSK.formatRate(settings.step);
+    }
+
+    function showDisabledSiteError(text) {
+        disabledSiteError.textContent = text;
+        disabledSiteError.hidden = !text;
+    }
+
+    function renderDisabledSites() {
+        disabledSiteList.replaceChildren();
+        for (const entry of disabledSites) {
+            const item = element("li", "site-item");
+            const host = element("span", "site-host", entry);
+            const remove = element("button", "site-remove", "Remove");
+            remove.type = "button";
+            remove.setAttribute("aria-label", `Remove ${entry}`);
+            remove.addEventListener("click", () => removeDisabledSite(entry));
+            item.append(host, remove);
+            disabledSiteList.append(item);
+        }
+        const hasSites = disabledSites.length > 0;
+        disabledSiteList.hidden = !hasSites;
+        disabledSiteEmpty.hidden = hasSites;
+    }
+
+    async function updateDisabledSites(next) {
+        const previous = disabledSites;
+        disabledSites = next;
+        try {
+            await chrome.storage.local.set({ [VSK.DISABLED_SITES_KEY]: disabledSites });
+        } catch (error) {
+            disabledSites = previous;
+            throw error;
+        }
+    }
+
+    function onAddDisabledSite(event) {
+        event.preventDefault();
+        showDisabledSiteError("");
+        const entry = VSK.normaliseHostname(disabledSiteInput.value);
+        if (!entry) {
+            showDisabledSiteError("Enter a valid hostname, such as example.com or 192.168.1.50.");
+            return;
+        }
+        if (disabledSites.includes(entry)) {
+            showDisabledSiteError(`${entry} is already disabled.`);
+            return;
+        }
+        disabledSiteAdd.disabled = true;
+        updateDisabledSites([...disabledSites, entry].sort()).then(() => {
+            disabledSiteInput.value = "";
+            renderDisabledSites();
+            setStatus("Site disabled");
+        }).catch((error) => {
+            showDisabledSiteError("Could not save that site. Try again.");
+            console.warn("Video Speed Keys: could not disable the site.", error);
+        }).finally(() => {
+            disabledSiteAdd.disabled = false;
+        });
+    }
+
+    async function removeDisabledSite(entry) {
+        showDisabledSiteError("");
+        try {
+            await updateDisabledSites(disabledSites.filter((item) => item !== entry));
+            renderDisabledSites();
+            setStatus("Site enabled");
+        } catch (error) {
+            showDisabledSiteError("Could not remove that site. Try again.");
+            console.warn("Video Speed Keys: could not enable the site.", error);
         }
     }
 
@@ -170,9 +257,15 @@
 
         for (const action of VSK.ACTION_DEFINITIONS) {
             const row = element("div", "shortcut-row");
+            row.dataset.actionId = action.id;
             const copy = element("div", "shortcut-copy");
             const label = element("div", "shortcut-label", action.label);
-            const description = element("div", "shortcut-description", action.description);
+            const descriptionText = action.id === "speedUp"
+                ? `Increase the playback speed by ${VSK.formatRate(settings.step)}.`
+                : action.id === "speedDown"
+                    ? `Decrease the playback speed by ${VSK.formatRate(settings.step)}.`
+                    : action.description;
+            const description = element("div", "shortcut-description", descriptionText);
             copy.append(label, description);
 
             const keys = element("div", "shortcut-keys");
@@ -209,6 +302,7 @@
     function render() {
         renderInputs();
         renderShortcuts();
+        renderDisabledSites();
     }
 
     function clearCaptureListeners() {
@@ -286,6 +380,20 @@
     }
 
     function onCaptureKey(event) {
+        if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            const { actionId, index } = capture;
+            cancelCapture(false);
+            renderShortcuts();
+            const row = shortcutsContainer.querySelector(`.shortcut-row[data-action-id="${actionId}"]`);
+            const target = index === null
+                ? row && row.querySelector(".chip-add")
+                : row && row.querySelectorAll(".chip")[index];
+            if (target) {
+                target.focus();
+            }
+            return;
+        }
+
         event.preventDefault();
         event.stopPropagation();
 
@@ -315,7 +423,9 @@
     function readRange() {
         const minSpeed = minInput.valueAsNumber;
         const maxSpeed = maxInput.valueAsNumber;
+        const step = Number(speedStepInput.value);
         const overlaySeconds = overlaySecondsInput.valueAsNumber;
+        const overlayPosition = overlayPositionInput.value;
 
         if (!Number.isFinite(minSpeed) || minSpeed < VSK.LIMITS.speedMin || minSpeed > VSK.LIMITS.speedMax) {
             return { error: `Minimum speed must be between ${VSK.LIMITS.speedMin} and ${VSK.LIMITS.speedMax}.` };
@@ -326,6 +436,9 @@
         if (minSpeed >= maxSpeed) {
             return { error: "Minimum speed must be lower than maximum speed." };
         }
+        if (!VSK.STEP_OPTIONS.includes(step)) {
+            return { error: "Choose a valid speed step." };
+        }
         if (
             !Number.isFinite(overlaySeconds) ||
             overlaySeconds * 1000 < VSK.LIMITS.overlayMinMs ||
@@ -335,11 +448,16 @@
                 error: `Overlay duration must be between ${VSK.LIMITS.overlayMinMs / 1000} and ${VSK.LIMITS.overlayMaxMs / 1000} seconds.`
             };
         }
+        if (!VSK.OVERLAY_POSITIONS.includes(overlayPosition)) {
+            return { error: "Choose a valid overlay position." };
+        }
 
         return {
             minSpeed,
             maxSpeed,
-            overlayDurationMs: Math.round(overlaySeconds * 1000)
+            step,
+            overlayDurationMs: Math.round(overlaySeconds * 1000),
+            overlayPosition
         };
     }
 
@@ -353,7 +471,10 @@
         showRangeError("");
         settings.minSpeed = result.minSpeed;
         settings.maxSpeed = result.maxSpeed;
+        settings.step = result.step;
         settings.overlayDurationMs = result.overlayDurationMs;
+        settings.overlayPosition = result.overlayPosition;
+        renderShortcuts();
         persist();
     }
 
@@ -368,7 +489,7 @@
     }
 
     function onResetAll() {
-        if (!confirm("Restore all default settings?")) {
+        if (!confirm("Restore speed, overlay and shortcut defaults? Disabled sites will be kept.")) {
             return;
         }
         cancelCapture(false);
@@ -377,16 +498,27 @@
         showShortcutError("");
         persist();
         render();
-        setStatus("Defaults restored");
+        setStatus("Settings restored");
     }
 
     function hasFocusedInput() {
         const active = document.activeElement;
-        return active === minInput || active === maxInput || active === overlaySecondsInput;
+        return active === minInput ||
+            active === maxInput ||
+            active === speedStepInput ||
+            active === overlaySecondsInput ||
+            active === overlayPositionInput;
     }
 
     function onStorageChanged(changes, areaName) {
-        if (areaName !== "local" || !changes.settings || capture) {
+        if (areaName !== "local") {
+            return;
+        }
+        if (changes[VSK.DISABLED_SITES_KEY]) {
+            disabledSites = VSK.normaliseDisabledSites(changes[VSK.DISABLED_SITES_KEY].newValue);
+            renderDisabledSites();
+        }
+        if (!changes.settings || capture) {
             return;
         }
         const incoming = VSK.normaliseSettings(changes.settings.newValue);
@@ -410,15 +542,17 @@
     overlaySecondsInput.min = String(VSK.LIMITS.overlayMinMs / 1000);
     overlaySecondsInput.max = String(VSK.LIMITS.overlayMaxMs / 1000);
 
-    for (const input of [minInput, maxInput, overlaySecondsInput]) {
+    for (const input of [minInput, maxInput, speedStepInput, overlaySecondsInput, overlayPositionInput]) {
         input.addEventListener("change", onRangeChange);
     }
 
     resetShortcutsButton.addEventListener("click", onResetShortcuts);
     resetAllButton.addEventListener("click", onResetAll);
+    disabledSiteForm.addEventListener("submit", onAddDisabledSite);
 
-    chrome.storage.local.get("settings").then((stored) => {
+    chrome.storage.local.get(["settings", VSK.DISABLED_SITES_KEY]).then((stored) => {
         settings = VSK.normaliseSettings(stored.settings);
+        disabledSites = VSK.normaliseDisabledSites(stored[VSK.DISABLED_SITES_KEY]);
         lastWritten = JSON.stringify(settings);
         render();
     }).catch(() => {

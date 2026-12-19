@@ -4,9 +4,11 @@
     const QUERY_EVENT = "vsk:query";
     const RATE_CHANGED_EVENT = "vsk:rate-changed";
     const SEEK_EVENT = "vsk:seek";
+    const DISABLE_EVENT = "vsk:disable";
     const SAVE_DELAY_MS = 250;
     const EXPECTED_TTL_MS = 2000;
     const SPEED_KEY = "videoSpeed";
+    const DISABLED_SITES_KEY = VSK.DISABLED_SITES_KEY;
     const SEEK_DELTAS = {
         ArrowLeft: -5,
         ArrowRight: 5,
@@ -17,8 +19,11 @@
     // Chrome de-duplicates content script files across worlds, so sites.js only
     // runs in the page bridge's world. Detect YouTube from the hostname instead.
     const isYouTube = /(^|\.)youtube\.com$/i.test(location.hostname);
+    const hostname = VSK.normaliseHostname(location.hostname) || location.hostname.toLowerCase();
 
     let settings = VSK.normaliseSettings(null);
+    let disabledSites = [];
+    let siteDisabled = false;
     let pendingSpeed = null;
     let saveTimer = 0;
     let hideTimer = 0;
@@ -134,6 +139,24 @@
                 pointer-events: none;
                 font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
             }
+            :host([data-position="top-left"]) {
+                top: 20px;
+                right: auto;
+                bottom: auto;
+                left: 20px;
+            }
+            :host([data-position="bottom-right"]) {
+                top: auto;
+                right: 20px;
+                bottom: 20px;
+                left: auto;
+            }
+            :host([data-position="bottom-left"]) {
+                top: auto;
+                right: auto;
+                bottom: 20px;
+                left: 20px;
+            }
             .pill {
                 display: flex;
                 align-items: center;
@@ -168,6 +191,7 @@
         overlayPill.setAttribute("role", "status");
         overlayPill.setAttribute("aria-live", "polite");
         overlayPill.setAttribute("aria-atomic", "true");
+        overlayHost.dataset.position = settings.overlayPosition;
         shadow.append(style, overlayPill);
         mountOverlay();
     }
@@ -186,15 +210,39 @@
         }
     }
 
+    function hideOverlay() {
+        if (!overlayHost) {
+            return;
+        }
+        clearTimeout(hideTimer);
+        overlayHost.classList.remove("visible");
+    }
+
     function showOverlay(rate) {
         ensureOverlay();
         mountOverlay();
+        overlayHost.dataset.position = settings.overlayPosition;
         overlayPill.textContent = VSK.formatRate(rate);
         overlayHost.classList.add("visible");
         clearTimeout(hideTimer);
         hideTimer = setTimeout(() => {
             overlayHost.classList.remove("visible");
         }, settings.overlayDurationMs);
+    }
+
+    function setDisabledSites(value) {
+        disabledSites = VSK.normaliseDisabledSites(value);
+        const nextDisabled = disabledSites.includes(hostname);
+        if (nextDisabled === siteDisabled) {
+            return;
+        }
+        siteDisabled = nextDisabled;
+        if (siteDisabled) {
+            hideOverlay();
+            document.dispatchEvent(new Event(DISABLE_EVENT));
+        } else if (sharedSpeed !== null) {
+            applySharedSpeed(sharedSpeed, false);
+        }
     }
 
     function isInteractiveTarget(target) {
@@ -240,12 +288,12 @@
     }
 
     function onKeyDown(event) {
-        if (event.defaultPrevented || event.isComposing) {
+        if (event.defaultPrevented || event.isComposing || siteDisabled) {
             return;
         }
 
         const target = typeof event.composedPath === "function" ? event.composedPath()[0] : event.target;
-        if (VSK.isEditableTarget(target)) {
+        if (VSK.isEditableTarget(target) || isInteractiveTarget(target)) {
             return;
         }
 
@@ -264,6 +312,7 @@
 
         if (action === "overlay") {
             event.preventDefault();
+            event.stopImmediatePropagation();
             showOverlay(player.speed ?? VSK.resetRate(settings));
             return;
         }
@@ -273,6 +322,7 @@
         }
 
         event.preventDefault();
+        event.stopImmediatePropagation();
 
         const current = player.speed ?? VSK.resetRate(settings);
         let next = current;
@@ -290,6 +340,9 @@
     }
 
     function onRateChanged() {
+        if (siteDisabled) {
+            return;
+        }
         const root = document.documentElement;
         if (root.dataset.vskAvailable !== "1" || root.dataset.vskLive === "1" || root.dataset.vskAd === "1") {
             return;
@@ -311,6 +364,9 @@
             return;
         }
         sharedSpeed = speed;
+        if (siteDisabled) {
+            return;
+        }
 
         const player = queryPlayer();
         const active = player.available && !player.live && !player.ad && player.speed !== null;
@@ -326,6 +382,12 @@
 
     function onSettingsChanged(value) {
         settings = VSK.normaliseSettings(value);
+        if (overlayHost) {
+            overlayHost.dataset.position = settings.overlayPosition;
+        }
+        if (siteDisabled) {
+            return;
+        }
 
         const player = queryPlayer();
         const active = player.available && !player.live && !player.ad && player.speed !== null;
@@ -356,8 +418,10 @@
             return;
         }
         try {
-            const stored = await chrome.storage.local.get(["settings", SPEED_KEY]);
+            const stored = await chrome.storage.local.get(["settings", SPEED_KEY, DISABLED_SITES_KEY]);
             settings = VSK.normaliseSettings(stored.settings);
+            disabledSites = VSK.normaliseDisabledSites(stored[DISABLED_SITES_KEY]);
+            siteDisabled = disabledSites.includes(hostname);
 
             const speed = VSK.clampSpeed(stored[SPEED_KEY], settings);
             if (speed === null) {
@@ -367,7 +431,7 @@
             if (speed !== Number(stored[SPEED_KEY])) {
                 persistSpeed(speed);
             }
-            if (!userInteracted) {
+            if (!userInteracted && !siteDisabled) {
                 applySharedSpeed(speed, false);
             }
         } catch (error) {
@@ -390,6 +454,9 @@
             chrome.storage.onChanged.addListener((changes, areaName) => {
                 if (areaName !== "local") {
                     return;
+                }
+                if (changes[DISABLED_SITES_KEY]) {
+                    setDisabledSites(changes[DISABLED_SITES_KEY].newValue);
                 }
                 if (changes.settings) {
                     onSettingsChanged(changes.settings.newValue);

@@ -1,7 +1,9 @@
 (() => {
     const VSK = (globalThis.VSK ||= {});
 
-    const STEP = 0.25;
+    const STEP_OPTIONS = [0.1, 0.25, 0.5, 1];
+    const OVERLAY_POSITIONS = ["top-right", "top-left", "bottom-right", "bottom-left"];
+    const DISABLED_SITES_KEY = "disabledSites";
 
     const LIMITS = {
         speedMin: 0.1,
@@ -11,18 +13,21 @@
     };
 
     VSK.LIMITS = LIMITS;
-    VSK.STEP = STEP;
+    VSK.STEP = 0.25;
+    VSK.STEP_OPTIONS = STEP_OPTIONS;
+    VSK.OVERLAY_POSITIONS = OVERLAY_POSITIONS;
+    VSK.DISABLED_SITES_KEY = DISABLED_SITES_KEY;
 
     VSK.ACTION_DEFINITIONS = [
         {
             id: "speedUp",
             label: "Speed up",
-            description: `Increase the playback speed by ${STEP}x.`
+            description: "Increase the playback speed by the selected step."
         },
         {
             id: "speedDown",
             label: "Speed down",
-            description: `Decrease the playback speed by ${STEP}x.`
+            description: "Decrease the playback speed by the selected step."
         },
         {
             id: "reset",
@@ -39,7 +44,9 @@
     VSK.DEFAULT_SETTINGS = {
         minSpeed: 0.25,
         maxSpeed: 2,
+        step: 0.25,
         overlayDurationMs: 1000,
+        overlayPosition: "top-right",
         bindings: {
             speedUp: [{ key: "+" }, { key: "=" }],
             speedDown: [{ key: "-" }],
@@ -49,11 +56,20 @@
     };
 
     const siteRegistry = globalThis.__vskSiteRegistry;
-    const SITE_SHORTCUTS = (siteRegistry && Array.isArray(siteRegistry.SITES) ? siteRegistry.SITES : [])
-        .map((site) => ({
-            label: site.label,
-            shortcuts: Array.isArray(site.shortcuts) ? site.shortcuts : []
-        }));
+    const SITE_SHORTCUTS = [];
+    if (siteRegistry) {
+        const sites = Array.isArray(siteRegistry.SITES) ? [...siteRegistry.SITES] : [];
+        sites.push(siteRegistry.DEFAULT_SITE);
+        for (const site of sites) {
+            if (!site || !Array.isArray(site.shortcuts) || site.shortcuts.length === 0) {
+                continue;
+            }
+            SITE_SHORTCUTS.push({
+                label: site.label,
+                shortcuts: site.shortcuts
+            });
+        }
+    }
 
     const KEY_LABELS = {
         "Space": "Space",
@@ -175,6 +191,8 @@
             [minSpeed, maxSpeed] = [maxSpeed, minSpeed];
         }
 
+        const stepValue = Number(source.step);
+        const step = STEP_OPTIONS.includes(stepValue) ? stepValue : VSK.DEFAULT_SETTINGS.step;
         const overlayDurationMs = Math.round(
             clampNumber(
                 source.overlayDurationMs,
@@ -183,6 +201,9 @@
                 VSK.DEFAULT_SETTINGS.overlayDurationMs
             )
         );
+        const overlayPosition = OVERLAY_POSITIONS.includes(source.overlayPosition)
+            ? source.overlayPosition
+            : VSK.DEFAULT_SETTINGS.overlayPosition;
 
         const bindingSource = source.bindings && typeof source.bindings === "object" ? source.bindings : {};
         const bindings = {};
@@ -198,7 +219,9 @@
         return {
             minSpeed,
             maxSpeed,
+            step,
             overlayDurationMs,
+            overlayPosition,
             bindings
         };
     }
@@ -217,11 +240,83 @@
 
     function stepRate(current, direction, settings) {
         const { minSpeed, maxSpeed } = settings;
+        const step = Number.isFinite(settings.step) && settings.step > 0
+            ? settings.step
+            : VSK.DEFAULT_SETTINGS.step;
         const start = Number.isFinite(current) && current > 0
             ? clamp(current, minSpeed, maxSpeed)
             : resetRate(settings);
-        const next = start + Math.sign(direction) * STEP;
+        const next = start + Math.sign(direction) * step;
         return round(clamp(next, minSpeed, maxSpeed));
+    }
+
+    function isIpv4(hostname) {
+        if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) {
+            return false;
+        }
+        return hostname.split(".").every((part) => Number(part) <= 255);
+    }
+
+    function normaliseHostname(value) {
+        if (typeof value !== "string") {
+            return null;
+        }
+        let text = value.trim().toLowerCase();
+        if (!text) {
+            return null;
+        }
+        text = text.replace(/^[a-z][a-z0-9+.-]*:\/\//, "");
+        if (!text) {
+            return null;
+        }
+        let url;
+        try {
+            url = new URL(`http://${text}`);
+        } catch (error) {
+            return null;
+        }
+        if (url.username || url.password) {
+            return null;
+        }
+        let hostname = url.hostname.toLowerCase();
+        if (hostname.endsWith(".")) {
+            hostname = hostname.slice(0, -1);
+        }
+        if (!hostname || hostname.length > 253) {
+            return null;
+        }
+        if (hostname.startsWith("[")) {
+            return /^\[[0-9a-f:.]+\]$/i.test(hostname) ? hostname : null;
+        }
+        if (hostname.includes(":") || hostname.includes("[") || hostname.includes("]")) {
+            return null;
+        }
+        if (isIpv4(hostname)) {
+            return hostname;
+        }
+        if (/^[0-9.]+$/.test(hostname)) {
+            return null;
+        }
+        const labels = hostname.split(".");
+        if (labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+            return null;
+        }
+        return hostname;
+    }
+
+    function normaliseDisabledSites(value) {
+        if (!Array.isArray(value)) {
+            return [];
+        }
+        const sites = [];
+        for (const item of value) {
+            const hostname = normaliseHostname(item);
+            if (!hostname || sites.includes(hostname)) {
+                continue;
+            }
+            sites.push(hostname);
+        }
+        return sites;
     }
 
     function formatRate(rate) {
@@ -328,6 +423,8 @@
     VSK.bindingId = bindingId;
     VSK.clampSpeed = clampSpeed;
     VSK.resetRate = resetRate;
+    VSK.normaliseHostname = normaliseHostname;
+    VSK.normaliseDisabledSites = normaliseDisabledSites;
     VSK.stepRate = stepRate;
     VSK.formatRate = formatRate;
     VSK.formatBinding = formatBinding;

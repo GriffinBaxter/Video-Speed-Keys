@@ -4,7 +4,7 @@
     --card: #ffffff;
     --card-border: #e4e4e7;
     --text: #18181b;
-    --text-muted: #71717a;
+    --text-muted: #62626a;
     --accent: #2563eb;
     --danger: #b91c1c;
     --warning: #b45309;
@@ -155,6 +155,36 @@ h2 {
     font-variant-numeric: tabular-nums;
 }
 
+.input-wrap select {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 40px 10px 12px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    appearance: none;
+}
+
+.input-wrap.select-wrap {
+    position: relative;
+}
+
+.input-wrap.select-wrap::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 18px;
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid var(--text-muted);
+    border-bottom: 1.5px solid var(--text-muted);
+    transform: translateY(-65%) rotate(45deg);
+    pointer-events: none;
+}
+
 .suffix {
     padding: 0 12px 0 4px;
     color: var(--text-muted);
@@ -303,6 +333,73 @@ h2 {
     border-color: var(--text-muted);
 }
 
+.site-form {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+}
+
+.site-form .input-wrap {
+    flex: 1;
+    min-width: 0;
+}
+
+.site-form .button {
+    flex: none;
+    padding-inline: 16px;
+}
+
+.site-list {
+    display: grid;
+    gap: 8px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.site-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 8px 8px 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+}
+
+.site-host {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.site-remove {
+    flex: none;
+    padding: 5px 10px;
+    border: 1px solid var(--chip-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.site-remove:hover {
+    border-color: var(--danger);
+    background: var(--chip-hover);
+    color: var(--danger);
+}
+
+.site-empty {
+    margin-top: 16px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
 .section-actions {
     display: flex;
     justify-content: flex-end;
@@ -325,6 +422,16 @@ h2 {
 .button:hover {
     background: var(--chip-hover);
     border-color: var(--text-muted);
+}
+
+.button:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.button:disabled:hover {
+    background: var(--chip);
+    border-color: var(--chip-border);
 }
 
 .button.danger {
@@ -353,7 +460,8 @@ h2 {
 .chip:focus-visible,
 .chip-remove:focus-visible,
 .chip-add:focus-visible,
-.button:focus-visible {
+.button:focus-visible,
+.site-remove:focus-visible {
     outline-offset: -2px;
 }
 
@@ -374,6 +482,10 @@ h2 {
 
     .shortcut-keys {
         justify-content: flex-start;
+    }
+
+    .site-form {
+        flex-direction: column;
     }
 }
 

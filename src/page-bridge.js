@@ -3,25 +3,34 @@
     const QUERY_EVENT = "vsk:query";
     const RATE_CHANGED_EVENT = "vsk:rate-changed";
     const SEEK_EVENT = "vsk:seek";
+    const DISABLE_EVENT = "vsk:disable";
     const RATE_EPSILON = 0.001;
     const LIVE_EDGE_SECONDS = 10;
     const APPLIED_TTL_MS = 1500;
     const STICKY_MAX_ATTEMPTS = 8;
+    const MIN_VIDEO_AREA = 160 * 90;
     const MANAGER_PROP_NAMES = ["playerManager", "player", "videoPlayer", "playerController"];
 
     const registry = globalThis.__vskSiteRegistry;
     const site = registry && typeof registry.siteForHostname === "function"
         ? registry.siteForHostname(location.hostname)
         : null;
+    const defaultSite = registry && registry.DEFAULT_SITE ? registry.DEFAULT_SITE : null;
     const siteId = site ? site.id : "";
     const isYouTube = siteId === "youtube";
     const isFloatplane = siteId === "floatplane";
-    const stickyMs = site && Number.isFinite(site.stickyMs) && site.stickyMs > 0 ? site.stickyMs : 0;
+    const defaultStickyMs = defaultSite && Number.isFinite(defaultSite.stickyMs) && defaultSite.stickyMs > 0
+        ? defaultSite.stickyMs
+        : 1500;
+    const stickyMs = site
+        ? (Number.isFinite(site.stickyMs) && site.stickyMs > 0 ? site.stickyMs : 0)
+        : defaultStickyMs;
 
     let desiredRate = null;
     let skippedForLive = false;
     let pendingApplied = null;
     let watchedPlayer = null;
+    let lastActiveVideo = null;
     let managerWarned = false;
     let stickyUntil = 0;
     let stickyAttempts = 0;
@@ -37,15 +46,51 @@
         }
     }
 
-    function scoreVideo(video) {
+    function isCameraStream(video) {
+        const source = video.srcObject;
+        return Boolean(source) && typeof MediaStream !== "undefined" && source instanceof MediaStream;
+    }
+
+    function isDecorativeVideo(video) {
+        return Boolean(video.autoplay && video.loop && video.muted && !video.controls);
+    }
+
+    function isUsableVideo(video) {
         if (!video || !video.isConnected) {
+            return false;
+        }
+        if (isCameraStream(video) || isDecorativeVideo(video)) {
+            return false;
+        }
+        if (video.readyState === 0 && !video.currentSrc && !video.src && !video.querySelector("source")) {
+            return false;
+        }
+        const rect = video.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0 || rect.width * rect.height < MIN_VIDEO_AREA) {
+            return false;
+        }
+        if (video.paused || video.ended) {
+            const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+            const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+            if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= viewportHeight || rect.left >= viewportWidth) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function scoreVideo(video) {
+        if (!isUsableVideo(video)) {
             return Number.NEGATIVE_INFINITY;
         }
         const rect = video.getBoundingClientRect();
-        const area = rect.width > 0 && rect.height > 0 ? rect.width * rect.height : 0;
+        const area = rect.width * rect.height;
         let score = Math.log10(area + 1);
         if (!video.paused && !video.ended) {
             score += 4;
+        }
+        if (video === lastActiveVideo) {
+            score += 2;
         }
         if (!video.muted) {
             score += 1;
@@ -63,19 +108,12 @@
     function getVideo() {
         if (isYouTube) {
             const main = document.querySelector("video.html5-main-video");
-            if (main) {
+            if (main && main.isConnected && !isCameraStream(main)) {
                 return main;
             }
         }
 
         const videos = document.querySelectorAll("video");
-        if (videos.length === 0) {
-            return null;
-        }
-        if (videos.length === 1) {
-            return videos[0];
-        }
-
         let best = null;
         let bestScore = Number.NEGATIVE_INFINITY;
         for (const video of videos) {
@@ -257,11 +295,15 @@
     }
 
     function onPointerDown(event) {
-        if (stickyUntil === 0) {
-            return;
-        }
         const target = event.target;
-        if (target instanceof Element && target.closest("video")) {
+        if (target instanceof Element) {
+            const video = target.closest("video");
+            if (video instanceof HTMLVideoElement) {
+                lastActiveVideo = video;
+                return;
+            }
+        }
+        if (stickyUntil === 0) {
             return;
         }
         // The user is interacting with the page, so stop reasserting our speed.
@@ -381,6 +423,25 @@
         applyRate(rate);
     }
 
+    function handleDisable() {
+        desiredRate = null;
+        stickyUntil = 0;
+        stickyAttempts = 0;
+        pendingApplied = null;
+        skippedForLive = false;
+        const video = getVideo();
+        if (video) {
+            if (isYouTube) {
+                applyYouTube(video, 1);
+            } else if (isFloatplane) {
+                applyFloatplane(video, 1);
+            } else {
+                applyGeneric(video, 1);
+            }
+        }
+        updateState();
+    }
+
     function handleQuery() {
         updateState();
     }
@@ -468,6 +529,9 @@
         if (!(video instanceof HTMLVideoElement)) {
             return;
         }
+        if (event.type === "play" || event.type === "seeked") {
+            lastActiveVideo = video;
+        }
         if (event.type === "loadedmetadata") {
             maybeReapply();
         } else if (skippedForLive && !isLiveAtEdge(video)) {
@@ -480,6 +544,7 @@
     document.addEventListener(SET_RATE_EVENT, handleSetRate);
     document.addEventListener(QUERY_EVENT, handleQuery);
     document.addEventListener(SEEK_EVENT, handleSeekRequest);
+    document.addEventListener(DISABLE_EVENT, handleDisable);
     document.addEventListener("ratechange", handleRateChange, true);
     document.addEventListener("loadedmetadata", handleMediaEvent, true);
     document.addEventListener("play", handleMediaEvent, true);

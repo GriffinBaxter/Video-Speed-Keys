@@ -12,7 +12,7 @@
             <img src="../../icons/icon128.png" alt="" width="48" height="48">
             <div>
                 <h1>Video Speed Keys</h1>
-                <p>Rebindable playback speed shortcuts for popular video sites.</p>
+                <p>Rebindable playback speed shortcuts for any site with an HTML5 video.</p>
             </div>
         </header>
 
@@ -37,21 +37,43 @@
                     </span>
                 </label>
                 <label class="field">
+                    <span class="field-label">Speed step</span>
+                    <span class="input-wrap select-wrap">
+                        <select id="speedStep">
+                            <option value="0.1">0.1x</option>
+                            <option value="0.25">0.25x</option>
+                            <option value="0.5">0.5x</option>
+                            <option value="1">1x</option>
+                        </select>
+                    </span>
+                </label>
+                <label class="field">
                     <span class="field-label">Overlay duration</span>
                     <span class="input-wrap">
                         <input id="overlaySeconds" type="number" min="0.2" max="10" step="0.1" inputmode="decimal" autocomplete="off">
                         <span class="suffix">s</span>
                     </span>
                 </label>
+                <label class="field">
+                    <span class="field-label">Overlay position</span>
+                    <span class="input-wrap select-wrap">
+                        <select id="overlayPosition">
+                            <option value="top-right">Top right</option>
+                            <option value="top-left">Top left</option>
+                            <option value="bottom-right">Bottom right</option>
+                            <option value="bottom-left">Bottom left</option>
+                        </select>
+                    </span>
+                </label>
             </div>
-            <p class="hint">Each speed change moves by 0.25x. Some site players stop their own indicator at 4x. Higher speeds still apply to the video.</p>
+            <p class="hint" id="speedHint">Each speed change moves by <span id="speedStepValue">0.25x</span>. Some site players cap their own indicator at 4x, and DRM-protected players may ignore speed changes.</p>
             <p id="rangeError" class="message error" role="alert" hidden></p>
         </section>
 
         <section class="card" aria-labelledby="shortcuts-heading">
             <div class="section-heading">
                 <h2 id="shortcuts-heading">Shortcuts</h2>
-                <p>Click a shortcut to change it, or add another key for the same action. Shortcuts are ignored while typing in a text field. Escape cancels capture and can't be bound. Warnings use each site's known player shortcuts.</p>
+                <p>Click a shortcut to change it, or add another key for the same action. Shortcuts are ignored while typing in a text field. Escape cancels capture and can't be bound. Warnings use known player shortcuts, including common ones on most video sites.</p>
             </div>
             <div id="shortcuts" class="shortcut-list"></div>
             <p id="shortcutError" class="message error" role="alert" hidden></p>
@@ -61,8 +83,33 @@
             </div>
         </section>
 
+        <section class="card" aria-labelledby="disabled-sites-heading">
+            <div class="section-heading">
+                <h2 id="disabled-sites-heading">Disabled sites</h2>
+                <p>Turn the extension off on exact hostnames. Use the toolbar popup to disable the current site, or add a hostname here.</p>
+            </div>
+            <form id="disabledSiteForm" class="site-form">
+                <div class="input-wrap">
+                    <input
+                        id="disabledSiteInput"
+                        type="text"
+                        aria-label="Hostname to disable"
+                        placeholder="example.com"
+                        autocomplete="off"
+                        autocapitalize="off"
+                        spellcheck="false"
+                    >
+                </div>
+                <button id="disabledSiteAdd" class="button" type="submit">Disable site</button>
+            </form>
+            <p id="disabledSiteError" class="message error" role="alert" hidden></p>
+            <ul id="disabledSiteList" class="site-list" aria-label="Disabled sites" hidden></ul>
+            <p id="disabledSiteEmpty" class="site-empty">No disabled sites. Video Speed Keys runs on every site with a usable video.</p>
+            <p class="hint">Entries match exact hostnames only. Changes apply immediately, and disabled sites are kept when restoring settings defaults.</p>
+        </section>
+
         <footer class="page-footer">
-            <button id="resetAll" class="button secondary danger" type="button">Restore defaults</button>
+            <button id="resetAll" class="button secondary danger" type="button">Restore settings</button>
             <span id="status" class="status" aria-live="polite"></span>
         </footer>
     </main>

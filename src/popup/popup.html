@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Video Speed Keys</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <main>
+        <header class="popup-header">
+            <img src="../../icons/icon32.png" alt="" width="28" height="28">
+            <div>
+                <h1>Video Speed Keys</h1>
+                <p id="site" class="site" hidden></p>
+            </div>
+        </header>
+
+        <p id="status" class="status" role="status">Checking this page…</p>
+        <p id="detail" class="detail" hidden></p>
+        <button id="toggleSite" class="button primary" type="button" hidden></button>
+
+        <footer>
+            <button id="openSettings" class="link-button" type="button">Open settings</button>
+        </footer>
+    </main>
+    <script src="../shared/settings.js"></script>
+    <script src="popup.js"></script>
+</body>
+</html>
