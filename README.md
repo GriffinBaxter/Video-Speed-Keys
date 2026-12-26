@@ -30,7 +30,7 @@ DRM-protected players may cap or ignore speed changes.
 
 ## Installation
 
-Video Speed Keys requires Chrome 111 or later.
+Video Speed Keys requires Chrome 114 or later.
 
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode**.

@@ -15,6 +15,13 @@
         j: -10,
         l: 10
     };
+    const OVERLAY_EDGE = "20px";
+    const OVERLAY_OFFSETS = {
+        "top-right": { top: OVERLAY_EDGE, right: OVERLAY_EDGE, bottom: "auto", left: "auto" },
+        "top-left": { top: OVERLAY_EDGE, right: "auto", bottom: "auto", left: OVERLAY_EDGE },
+        "bottom-right": { top: "auto", right: OVERLAY_EDGE, bottom: OVERLAY_EDGE, left: "auto" },
+        "bottom-left": { top: "auto", right: "auto", bottom: OVERLAY_EDGE, left: OVERLAY_EDGE }
+    };
 
     // Chrome de-duplicates content script files across worlds, so sites.js only
     // runs in the page bridge's world. Detect YouTube from the hostname instead.
@@ -29,6 +36,7 @@
     let hideTimer = 0;
     let overlayHost = null;
     let overlayPill = null;
+    let mountedFullscreenElement;
     let sharedSpeed = null;
     let userInteracted = false;
     let expectedRates = [];
@@ -120,6 +128,61 @@
         }
     }
 
+    function applyHostStyles() {
+        const styles = {
+            position: "fixed",
+            inset: "auto",
+            margin: "0",
+            padding: "0",
+            border: "0",
+            background: "transparent",
+            overflow: "visible",
+            width: "auto",
+            height: "auto",
+            "min-width": "0",
+            "min-height": "0",
+            "max-width": "none",
+            "max-height": "none",
+            "z-index": "2147483647",
+            "pointer-events": "none",
+            "box-sizing": "content-box",
+            contain: "none",
+            opacity: "1",
+            visibility: "visible"
+        };
+        for (const [property, value] of Object.entries(styles)) {
+            overlayHost.style.setProperty(property, value, "important");
+        }
+    }
+
+    function applyOverlayPosition() {
+        if (!overlayHost) {
+            return;
+        }
+        const position = VSK.OVERLAY_POSITIONS.includes(settings.overlayPosition)
+            ? settings.overlayPosition
+            : "top-right";
+        overlayHost.dataset.position = position;
+        const offsets = OVERLAY_OFFSETS[position];
+        for (const [property, value] of Object.entries(offsets)) {
+            overlayHost.style.setProperty(property, value, "important");
+        }
+    }
+
+    function refreshPopover(force) {
+        if (!overlayHost || !overlayHost.isConnected) {
+            return;
+        }
+        const open = overlayHost.matches(":popover-open");
+        if (open && !force) {
+            return;
+        }
+        if (open) {
+            overlayHost.hidePopover();
+        }
+        overlayHost.showPopover();
+    }
+
     function ensureOverlay() {
         if (overlayHost && overlayHost.isConnected) {
             return;
@@ -127,35 +190,16 @@
 
         overlayHost = document.createElement("div");
         overlayHost.id = "video-speed-keys-overlay";
+        overlayHost.setAttribute("popover", "manual");
         const shadow = overlayHost.attachShadow({ mode: "closed" });
         const style = document.createElement("style");
         style.textContent = `
             :host {
                 all: initial;
-                position: fixed;
-                top: 20px;
-                right: 20px;
-                z-index: 2147483647;
-                pointer-events: none;
                 font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
             }
-            :host([data-position="top-left"]) {
-                top: 20px;
-                right: auto;
-                bottom: auto;
-                left: 20px;
-            }
-            :host([data-position="bottom-right"]) {
-                top: auto;
-                right: 20px;
-                bottom: 20px;
-                left: auto;
-            }
-            :host([data-position="bottom-left"]) {
-                top: auto;
-                right: auto;
-                bottom: 20px;
-                left: 20px;
+            :host(:not(:popover-open)) {
+                display: none !important;
             }
             .pill {
                 display: flex;
@@ -191,7 +235,8 @@
         overlayPill.setAttribute("role", "status");
         overlayPill.setAttribute("aria-live", "polite");
         overlayPill.setAttribute("aria-atomic", "true");
-        overlayHost.dataset.position = settings.overlayPosition;
+        applyHostStyles();
+        applyOverlayPosition();
         shadow.append(style, overlayPill);
         mountOverlay();
     }
@@ -200,14 +245,15 @@
         if (!overlayHost) {
             return;
         }
-        let target = document.fullscreenElement;
-        if (target && target.tagName === "VIDEO") {
-            target = target.parentElement;
-        }
-        target = target || document.body || document.documentElement;
-        if (overlayHost.parentNode !== target) {
+        const target = document.body || document.documentElement;
+        const moved = overlayHost.parentNode !== target;
+        if (moved) {
             target.append(overlayHost);
         }
+        const fullscreenElement = document.fullscreenElement;
+        const fullscreenChanged = fullscreenElement !== mountedFullscreenElement;
+        mountedFullscreenElement = fullscreenElement;
+        refreshPopover(moved || fullscreenChanged);
     }
 
     function hideOverlay() {
@@ -221,7 +267,7 @@
     function showOverlay(rate) {
         ensureOverlay();
         mountOverlay();
-        overlayHost.dataset.position = settings.overlayPosition;
+        applyOverlayPosition();
         overlayPill.textContent = VSK.formatRate(rate);
         overlayHost.classList.add("visible");
         clearTimeout(hideTimer);
@@ -382,9 +428,7 @@
 
     function onSettingsChanged(value) {
         settings = VSK.normaliseSettings(value);
-        if (overlayHost) {
-            overlayHost.dataset.position = settings.overlayPosition;
-        }
+        applyOverlayPosition();
         if (siteDisabled) {
             return;
         }

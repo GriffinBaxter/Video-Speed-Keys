@@ -1,6 +1,6 @@
 {
   "name": "video-speed-keys",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": true,
   "description": "Chrome extension for changing video playback speed with keyboard shortcuts.",
   "scripts": {

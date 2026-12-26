@@ -13,6 +13,9 @@ let baseUrl;
 function fixtureHtml(mode) {
     const decorative = mode === "decorative";
     const live = mode === "live";
+    const fullscreenPage = mode === "fullscreen-page";
+    const fullscreenVideo = mode === "fullscreen-video";
+    const fullscreen = fullscreenPage || fullscreenVideo;
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -27,6 +30,7 @@ function fixtureHtml(mode) {
 <body>
     <video id="video" width="640" height="360" ${decorative ? "autoplay loop muted playsinline" : ""}></video>
     ${mode === "slider" ? '<div id="slider" role="slider" tabindex="0" aria-label="Test slider">Slider</div>' : ""}
+    ${fullscreen ? '<button id="fullscreen">Fullscreen</button>' : ""}
     <script>
         (() => {
             const video = document.getElementById("video");
@@ -44,6 +48,14 @@ function fixtureHtml(mode) {
             video.getBoundingClientRect = () => ({
                 width: 640, height: 360, top: 20, left: 20, right: 660, bottom: 380, x: 20, y: 20
             });
+            ${fullscreen ? `
+            document.getElementById("fullscreen").addEventListener("click", () => {
+                if (${fullscreenVideo}) {
+                    video.requestFullscreen();
+                } else {
+                    document.documentElement.requestFullscreen();
+                }
+            });` : ""}
             window.__keys = [];
             document.addEventListener("keydown", (event) => {
                 window.__keys.push(event.key);
@@ -57,7 +69,7 @@ function fixtureHtml(mode) {
 test.beforeAll(async () => {
     server = http.createServer((request, response) => {
         const mode = (request.url || "/").split("?")[0].replace(/^\//, "") || "video";
-        const known = new Set(["video", "slider", "live", "decorative"]);
+        const known = new Set(["video", "slider", "live", "decorative", "fullscreen-page", "fullscreen-video"]);
         if (!known.has(mode)) {
             response.writeHead(404);
             response.end("Not found");
@@ -154,6 +166,52 @@ test("shortcuts apply the selected step, sync across tabs, and position the over
 
     await pageA.keyboard.press("-");
     await expect.poll(() => pageA.evaluate(() => document.getElementById("video").playbackRate)).toBe(1);
+});
+
+async function expectOverlayInFullscreen(mode) {
+    const page = await openFixture(mode);
+    await page.locator("#fullscreen").click();
+    await expect.poll(() => page.evaluate(() => {
+        const element = document.fullscreenElement;
+        return element ? element.tagName : null;
+    })).toBe(mode === "fullscreen-video" ? "VIDEO" : "HTML");
+
+    await page.keyboard.press("=");
+    await expect.poll(() => page.evaluate(() => document.getElementById("video").playbackRate)).toBe(1.25);
+
+    const overlay = page.locator("#video-speed-keys-overlay");
+    await expect(overlay).toHaveClass(/visible/);
+    await expect.poll(() => overlay.evaluate((element) => element.matches(":popover-open"))).toBe(true);
+
+    const placement = await overlay.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return {
+            position: style.position,
+            display: style.display,
+            visibility: style.visibility,
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height
+        };
+    });
+    expect(placement.position).toBe("fixed");
+    expect(placement.display).not.toBe("none");
+    expect(placement.visibility).toBe("visible");
+    expect(placement.x).toBeGreaterThan(0);
+    expect(placement.y).toBeGreaterThan(0);
+    expect(placement.width).toBeGreaterThan(0);
+    expect(placement.height).toBeGreaterThan(0);
+    await page.close();
+}
+
+test("shows the overlay when the page element is fullscreen", async () => {
+    await expectOverlayInFullscreen("fullscreen-page");
+});
+
+test("shows the overlay when the video element is fullscreen", async () => {
+    await expectOverlayInFullscreen("fullscreen-video");
 });
 
 test("disabling a site resets its speed immediately and re-enabling restores the saved speed", async () => {
